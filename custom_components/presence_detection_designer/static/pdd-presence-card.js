@@ -16,17 +16,17 @@
   };
 
   const TONE_FILLS = {
-    green: "rgba(74, 196, 126, 0.44)",
-    amber: "rgba(235, 179, 68, 0.42)",
-    blue: "rgba(92, 164, 242, 0.34)",
-    muted: "rgba(255, 255, 255, 0.04)",
+    green: "#1e4b35",
+    amber: "#523d17",
+    blue: "#1f3a56",
+    muted: "#22262e",
   };
 
   const TONE_STROKES = {
-    green: "rgba(108, 224, 158, 0.82)",
-    amber: "rgba(244, 199, 107, 0.82)",
-    blue: "rgba(132, 192, 255, 0.72)",
-    muted: "rgba(255, 255, 255, 0.16)",
+    green: "#5cd690",
+    amber: "#f0be59",
+    blue: "#76b4f5",
+    muted: "#3b4250",
   };
 
   function slugifyRoom(name) {
@@ -126,6 +126,7 @@
         total_proxies: "sensor.bermuda_global_total_proxy_count",
         min_probability: 10,
         show_floorplan: true,
+        show_underlay: false,
         playback_path: "/presence_detection_designer",
         ...(config || {}),
       };
@@ -364,8 +365,8 @@
             aspect-ratio: 1000 / 580;
             border-radius: 14px;
             overflow: hidden;
-            background: var(--fluvy-inset, rgba(0,0,0,0.24));
-            border: 1px solid rgba(255,255,255,0.06);
+            background: #14161a;
+            border: 1px solid rgba(255,255,255,0.08);
           }
           .fp-stage svg {
             display: block;
@@ -374,11 +375,12 @@
           }
           .fp-room { cursor: pointer; }
           .fp-room:hover .fp-shape {
-            stroke: rgba(255,255,255,0.85);
+            stroke: #ffffff;
             stroke-width: 2.5;
           }
           .fp-shape {
-            stroke-width: 1.5;
+            stroke-width: 2;
+            stroke-linejoin: round;
             transition: fill 220ms ease, stroke 160ms ease;
           }
           .fp-name {
@@ -598,7 +600,16 @@
       const ns = "http://www.w3.org/2000/svg";
       svg.innerHTML = "";
 
-      if (fl.underlay_svg?.url) {
+      // Opaque floor backdrop so nothing bleeds through per floor
+      const bg = document.createElementNS(ns, "rect");
+      bg.setAttribute("x", "0");
+      bg.setAttribute("y", "0");
+      bg.setAttribute("width", String(canvas.width));
+      bg.setAttribute("height", String(canvas.height));
+      bg.setAttribute("fill", "#14161a");
+      svg.appendChild(bg);
+
+      if (this._config.show_underlay === true && fl.underlay_svg?.url) {
         const img = document.createElementNS(ns, "image");
         img.setAttribute("href", fl.underlay_svg.url);
         img.setAttribute("x", String(fl.underlay_svg.x ?? 0));
@@ -609,8 +620,11 @@
         svg.appendChild(img);
       }
 
-      for (const r of this._floorplan.rooms || []) {
-        if (r.floor !== fl.id) continue;
+      const floorRooms = (this._floorplan.rooms || [])
+        .filter((r) => (r.floor || "main") === fl.id)
+        .sort((a, b) => (b.width || 0) * (b.height || 0) - (a.width || 0) * (a.height || 0));
+
+      for (const r of floorRooms) {
         const info =
           roomIndex.get(slugifyRoom(r.id)) ||
           roomIndex.get(slugifyRoom(r.name)) ||
