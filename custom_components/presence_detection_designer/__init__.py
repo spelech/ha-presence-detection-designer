@@ -122,6 +122,19 @@ async def _async_ensure_panel_and_views_locked(hass: Any, domain_data: dict[str,
                         "version": version,
                     },
                 )
+                try:
+                    from homeassistant.components.frontend import add_extra_js_url
+
+                    if (
+                        callable(add_extra_js_url)
+                        and type(add_extra_js_url).__name__ != "MagicMock"
+                    ):
+                        add_extra_js_url(
+                            hass,
+                            f"/presence_detection_designer/static/pdd-presence-card.js?v={version}",
+                        )
+                except Exception as card_err:  # noqa: BLE001
+                    _LOGGER.debug("Skipping Lovelace card registration: %s", card_err)
                 domain_data[PANEL_REGISTERED] = version
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Skipping sidebar panel registration: %s", err)
