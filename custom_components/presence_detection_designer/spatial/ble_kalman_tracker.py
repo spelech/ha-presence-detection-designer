@@ -14,6 +14,7 @@ from .ble_ekf_models import (
     KalmanEstimate,
     ekf_room_probability_to_likelihood,
 )
+from .ble_fingerprint import FingerprintFix
 from .ble_scanner_hub import NativeBLEScannerHub
 from .spatial_catalog import _normalize_ble_area_to_room
 
@@ -56,8 +57,9 @@ class HouseEKFManager:
         active_pir_hits: list[tuple[str, float, float]] | None = None,
         area_floor_hint: str | None = None,
         ekf_floor_stability_v2: bool | None = None,
+        fingerprint_fix: FingerprintFix | None = None,
     ) -> KalmanEstimate:
-        """Update one tracker with BLE ranges + Mahalanobis-gated camera/PIR observations."""
+        """Update one tracker with BLE ranges + RF fingerprint + gated camera/PIR observations."""
         ekf = self.get_tracker(tracker_entity_id)
         fp = floorplan if isinstance(floorplan, dict) else {}
         use_v2 = (
@@ -78,6 +80,11 @@ class HouseEKFManager:
             # In v2, only use an area-floor hint when live per-proxy ranges are absent
             # (prevents double-counting on top of per-proxy BLE floor scores).
             floor_hints[area_floor_hint] = floor_hints.get(area_floor_hint, 0.0) + 1.5
+
+        if fingerprint_fix is not None and fingerprint_fix.confidence >= 0.25:
+            for fl, fl_score in (fingerprint_fix.floor_scores or {}).items():
+                if fl_score > 0.0:
+                    floor_hints[fl] = floor_hints.get(fl, 0.0) + 1.5 * float(fl_score)
 
         if not live_ble_floors:
             for cfl, _cx, _cy in active_camera_hits or []:
@@ -102,6 +109,17 @@ class HouseEKFManager:
             floor_hints=floor_hints,
             floor_stability_v2=use_v2,
         )
+
+        # Fuse wall-attenuation-cancelled RF fingerprint fix (gated, gentle sigma >= 3.5 ft)
+        if fingerprint_fix is not None and fingerprint_fix.confidence >= 0.25:
+            ekf.update_position_gated(
+                fingerprint_fix.x_px,
+                fingerprint_fix.y_px,
+                sigma_ft=fingerprint_fix.sigma_ft,
+                floor=fingerprint_fix.floor,
+                now_ts=now_ts,
+                allow_floor_jump_when_ble_absent=False,
+            )
 
         # Fuse camera sub-zones first (tight sigma), gated so other occupants never pull this track
         fused_cam = False
@@ -309,6 +327,9 @@ def update_house_ekf_from_hass(
             active_pir_hits=pir_hits,
             area_floor_hint=area_floor,
             ekf_floor_stability_v2=ekf_floor_stability_v2,
+            fingerprint_fix=None
+            if callable(ble_ranges_provider)
+            else hub.get_fingerprint_fix(eid_str),
         )
 
     return ekf_manager.serialize_tracks(fp)
