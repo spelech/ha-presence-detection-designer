@@ -13,6 +13,7 @@ from .ble_calibration import (
     rssi_to_distance_ft,
 )
 from .ble_ekf_models import BLERangeMeasurement
+from .ble_fingerprint import FingerprintFix, ProxyRFFingerprinter, build_proxy_anchors
 from .ble_irk_resolver import BLEIrkResolver, is_valid_mac, normalize_mac, parse_irk
 
 _LOGGER = logging.getLogger(__name__)
@@ -232,9 +233,19 @@ def _match_scanner_to_proxy(
 class NativeBLEScannerHub:
     """Single-pass native HA Bluetooth ingestion hub for PDD's 2D+Floor EKF."""
 
-    def __init__(self, resolver: BLEIrkResolver | None = None) -> None:
+    def __init__(
+        self,
+        resolver: BLEIrkResolver | None = None,
+        fingerprinter: ProxyRFFingerprinter | None = None,
+    ) -> None:
         self.resolver = resolver or BLEIrkResolver()
+        self.fingerprinter = fingerprinter or ProxyRFFingerprinter()
         self._last_prune_mono: float = 0.0
+        self._last_fingerprint_fixes: dict[str, FingerprintFix] = {}
+
+    def get_fingerprint_fix(self, tracker_id: str) -> FingerprintFix | None:
+        """Return latest proxy-to-proxy RF fingerprint fix for `tracker_id`, if any."""
+        return self._last_fingerprint_fixes.get(str(tracker_id).strip())
 
     def sync_trackers(
         self,
@@ -305,11 +316,31 @@ class NativeBLEScannerHub:
         ranges_by_tracker: dict[str, list[BLERangeMeasurement]] = {t: [] for t in active_trackers}
         seen_per_tracker: dict[str, set[str]] = {t: set() for t in active_trackers}
 
+        # Match scanners once and index their MACs for proxy-to-proxy RF fingerprinting
+        matched_scanners: list[tuple[Any, dict[str, Any], str]] = []
+        proxy_mac_to_id: dict[str, str] = {}
+        for p in floorplan.get("ble_proxies") or []:
+            if not isinstance(p, dict):
+                continue
+            pid_cfg = str(p.get("id") or "").strip()
+            if not pid_cfg:
+                continue
+            for mac_key in ("scanner_source", "beacon_mac"):
+                raw_m = str(p.get(mac_key) or "").strip()
+                if raw_m and is_valid_mac(raw_m):
+                    proxy_mac_to_id[normalize_mac(raw_m)] = pid_cfg
+
         for scanner in scanners:
             proxy = _match_scanner_to_proxy(hass, scanner, by_source, by_key, by_room)
             if proxy is None:
                 continue
             pid = str(proxy.get("id") or _norm_token(getattr(scanner, "name", "")))
+            matched_scanners.append((scanner, proxy, pid))
+            src = str(getattr(scanner, "source", "") or "").strip()
+            if src and is_valid_mac(src):
+                proxy_mac_to_id[normalize_mac(src)] = pid
+
+        for scanner, proxy, pid in matched_scanners:
             quirk_name = str(proxy.get("quirk_profile") or "standard").strip().lower()
             adapter = get_scanner_adapter(quirk_name)
 
@@ -324,6 +355,14 @@ class NativeBLEScannerHub:
                 norm_adv = adapter(scanner, ble_dev, adv_data, stamp, now_mono)
                 if norm_adv is None:
                     continue
+
+                # Record mutual proxy-to-proxy RSSI whenever one placed proxy hears another
+                norm_addr = normalize_mac(norm_adv.address)
+                target_pid = proxy_mac_to_id.get(norm_addr)
+                if target_pid and target_pid != pid:
+                    self.fingerprinter.observe_proxy_pair(
+                        pid, target_pid, norm_adv.rssi, norm_adv.stamp_mono
+                    )
 
                 tid = self.resolver.resolve(
                     norm_adv.address,
@@ -358,5 +397,16 @@ class NativeBLEScannerHub:
                         host_room=str(proxy.get("host_room", "")),
                     )
                 )
+
+        # Compute proxy-to-proxy RF fingerprint fixes for each tracked device
+        self._last_fingerprint_fixes.clear()
+        if self.fingerprinter.pair_count > 0:
+            anchors = build_proxy_anchors(floorplan)
+            for tid, meas in ranges_by_tracker.items():
+                if not meas:
+                    continue
+                fix = self.fingerprinter.estimate(meas, anchors, now_mono)
+                if fix is not None:
+                    self._last_fingerprint_fixes[tid] = fix
 
         return active_trackers, ranges_by_tracker
