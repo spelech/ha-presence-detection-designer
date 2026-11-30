@@ -7,6 +7,7 @@ export function renderFloorplanInspector(panel, {
   selRoom, bundle, ctx, floors, activeFloor, fRooms, fConns, fCams, fSensors, fProxies,
   selSensor, selCam, selBox, layers, layerOn, selBoxName, selCamId, selBoxEntryways,
   doorSensorsList, pirSensorsList, liveEstimates, ambiguities,
+  svgInner = "", hudHtml = "", overlapCounts = {}, totalOverlapPairs = 0, subZoneCount = 0, blindRoomCount = 0,
 }) {
   return `
             <button type="button" class="btn btn-sm" id="btn-toggle-fp-inspector" data-tip="Open the side panel to add cameras, PIR/door sensors, BLE proxies, or edit exact coordinates.">

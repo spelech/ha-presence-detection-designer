@@ -110,7 +110,7 @@ export function renderFloorplanPane(panel, selRoom) {
             </div>
             <span id="fp-save-state" class="fp-save-badge ${panel._fpDirty ? "dirty" : "saved"}">${panel._fpDirty ? "Unsaved" : "Saved ✓"}</span>
             <button type="button" class="btn btn-sm ${panel._fpDirty ? "btn-primary" : ""}" id="btn-fp-save-top" data-tip="Save all sensor, proxy, camera, and room positions immediately (edits also auto-save).">💾 Save Floorplan</button>
-        ${renderFloorplanInspector(panel, { selRoom, bundle, ctx, floors, activeFloor, fRooms, fConns, fCams, fSensors, fProxies, selSensor, selCam, selBox, layers, layerOn, selBoxName, selCamId, selBoxEntryways, doorSensorsList, pirSensorsList, liveEstimates, ambiguities })}
+        ${renderFloorplanInspector(panel, { selRoom, bundle, ctx, floors, activeFloor, fRooms, fConns, fCams, fSensors, fProxies, selSensor, selCam, selBox, layers, layerOn, selBoxName, selCamId, selBoxEntryways, doorSensorsList, pirSensorsList, liveEstimates, ambiguities, svgInner, hudHtml, overlapCounts, totalOverlapPairs, subZoneCount, blindRoomCount })}
       </div>
     `;
 }
