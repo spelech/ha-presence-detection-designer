@@ -39,6 +39,7 @@ export default defineConfig({
         text: "Designer UI Guide",
         items: [
           { text: "Floorplan Studio", link: "/ui/floorplan-studio" },
+          { text: "Hardware Specs & Presets", link: "/ui/hardware-presets" },
           { text: "Room Editor", link: "/ui/room-editor" },
           { text: "Timeline Playback", link: "/ui/timeline-playback" },
           { text: "Replay & Statistics", link: "/ui/replay-and-statistics" },
