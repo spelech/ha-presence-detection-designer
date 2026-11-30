@@ -101,4 +101,4 @@ jobs:
           playwright install --with-deps chromium
 
       - name: Run Playwright UI Tests
-        run: pytest tests/ui/ -v
+        run: pytest tests/ui/ -v --noconftest
