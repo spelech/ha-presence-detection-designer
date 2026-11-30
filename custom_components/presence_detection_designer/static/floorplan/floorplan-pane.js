@@ -84,6 +84,9 @@ export function renderFloorplanPane(panel, selRoom) {
             <button type="button" class="btn btn-sm" id="btn-fp-redo" ${redoCount === 0 ? "disabled" : ""} title="Redo edit (Ctrl+Shift+Z)">
               ↪ Redo
             </button>
+            <button type="button" class="btn btn-sm" id="btn-fp-preset-library" data-tip="Add, edit, clone, or import/export custom hardware specs for any camera, PIR, mmWave, contact, or BLE proxy brand." title="Manage custom hardware model presets">
+              📦 Hardware Specs
+            </button>
             <button type="button" class="btn btn-sm" id="btn-fp-reset-rooms" data-tip="Restores default wall shapes on this floor without moving your cameras or sensors." title="Restore exact default room boxes on this floor without moving your cameras or sensors">
               ↺ Reset Floor Rooms
             </button>

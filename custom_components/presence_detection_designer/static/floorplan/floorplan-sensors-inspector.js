@@ -1,4 +1,4 @@
-import { PDD_DEVICE_MODEL_PRESETS } from "../shared/defaults.js";
+import { renderPresetSelectOptions } from "./preset-library-modal.js";
 // Floorplan inspector 3rd column: PIR Motion, Door Contact & BLE Proxy placement.
 
 export function renderFloorplanSensorsColumn(panel, {
@@ -52,28 +52,21 @@ export function renderFloorplanSensorsColumn(panel, {
                 </div>
               </div>
               <div style="margin-bottom:8px;">
-                <small style="display:block;margin-bottom:2px;color:var(--ha-muted);">Sensor Hardware Preset (auto-sets specs, FOV &amp; Range)</small>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px;gap:6px;">
+                  <small style="color:var(--ha-muted);">Sensor Hardware Preset (auto-sets specs, FOV &amp; Range)</small>
+                  <button type="button" class="btn btn-sm" id="btn-fp-save-sensor-preset" style="padding:1px 6px;font-size:10.5px;" title="Save these sensor specs as a reusable preset">💾 Save as Preset</button>
+                </div>
                 <select class="select" id="fp-sensor-preset-select" style="font-size:12px;">
                   <option value="">Custom / Manual (${
                     selSensor.sensor_type === "door_contact"
                       ? "Contact Sensor"
                       : `${Number(selSensor.fov_deg || 110)}° FOV`
                   })</option>
-                  ${Object.values(typeof PDD_DEVICE_MODEL_PRESETS !== "undefined" ? PDD_DEVICE_MODEL_PRESETS : {})
-                    .filter(
-                      (p) =>
-                        (p.category || p.device_type) ===
-                        (selSensor.sensor_type === "door_contact" ? "door_contact" : "pir_motion")
-                    )
-                    .map(
-                      (p) =>
-                        `<option value="${panel._escape(p.id)}" ${
-                          selSensor.model_preset === p.id ? "selected" : ""
-                        }>${panel._escape(p.label || p.name)}${
-                          p.fov_deg ? ` — ${Number(p.fov_deg)}° FOV` : ""
-                        }</option>`
-                    )
-                    .join("")}
+                  ${renderPresetSelectOptions(
+                    panel,
+                    selSensor.sensor_type === "door_contact" ? "door_contact" : "pir_motion",
+                    selSensor.model_preset
+                  )}
                 </select>
               </div>
               <div class="fp-fields-5">

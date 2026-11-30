@@ -39,6 +39,7 @@ class PDDFloorplanView(HomeAssistantView):
             {
                 "floorplan": fp,
                 "compiled_topology": compile_floorplan_topology(fp),
+                "device_presets": store.get_device_presets(),
             }
         )
 

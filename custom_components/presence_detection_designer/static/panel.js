@@ -71,6 +71,10 @@ import { bindRoomEvents } from "./room/events-room.js";
 import { bindTimelineAndModalEvents } from "./diagnostics/events-timeline-modals.js";
 import { renderFloorplanPane } from "./floorplan/floorplan-pane.js";
 import {
+  bindPresetLibraryEvents,
+  getMergedDevicePresets,
+} from "./floorplan/preset-library-modal.js";
+import {
   detectActiveFpPreset,
   getDefaultFloorplan,
   getFpPresetsMap,
@@ -116,6 +120,13 @@ class PresenceDetectionDesignerPanel extends HTMLElement {
     this._panel = null;
     this._panelVersion = "0.3.3";
     this._overview = null;
+    this._devicePresets = null;
+    this._presetLibraryOpen = false;
+    this._presetLibraryFilter = "all";
+    this._presetLibraryQuery = "";
+    this._presetDraft = null;
+    this._presetImportOpen = false;
+    this._presetApplyTarget = null;
     this._selectedRoomId = null;
     this._draftConfig = null;
     this._previewData = null;
@@ -395,6 +406,17 @@ class PresenceDetectionDesignerPanel extends HTMLElement {
   _detectActiveFpPreset() { return detectActiveFpPreset(this); }
   _getActiveFloorContext(selRoom) { return getActiveFloorContext(this, selRoom); }
   _isSpecLocked(obj) { return isSpecLocked(this, obj); }
+  _getDevicePresets() { return getMergedDevicePresets(this); }
+  _openPresetLibrary(draft = null, applyTarget = null) {
+    this._presetLibraryOpen = true;
+    this._presetImportOpen = false;
+    this._presetDraft = draft;
+    this._presetApplyTarget = applyTarget;
+    if (draft && draft.category) {
+      this._presetLibraryFilter = draft.category;
+    }
+    this.render();
+  }
   _buildFloorplanHudHtml(ctx, liveEstimates, totalOverlapPairs, blindRoomCount) { return buildFloorplanHudHtml(this, ctx, liveEstimates, totalOverlapPairs, blindRoomCount); }
   _renderCameraAlignmentDetails(res) { return renderCameraAlignmentDetails(this, res); }
   _renderQuickAdjustBar(ctx) { return renderQuickAdjustBar(this, ctx); }
@@ -427,6 +449,7 @@ class PresenceDetectionDesignerPanel extends HTMLElement {
     bindFloorplanDoorEvents(this, root);
     bindCanvasDragEvents(this, root);
     bindTimelineAndModalEvents(this, root);
+    bindPresetLibraryEvents(this, root);
   }
 }
 

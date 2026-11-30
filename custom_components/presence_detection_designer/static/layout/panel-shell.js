@@ -1,4 +1,5 @@
 import { renderSettingsModal } from "./settings-modal.js";
+import { renderPresetLibraryModal } from "../floorplan/preset-library-modal.js";
 
 export function renderPanelShell(panel) {
   const scrollPanel = panel.shadowRoot?.querySelector?.(".panel-scroll-frame");
@@ -309,6 +310,7 @@ export function renderPanelShell(panel) {
     </div>
 
         ${renderSettingsModal(panel)}
+        ${renderPresetLibraryModal(panel)}
     </div>
   `;
 

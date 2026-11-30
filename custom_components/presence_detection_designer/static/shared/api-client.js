@@ -30,6 +30,9 @@ export async function loadOverview(panel, preserveSelection = true) {
     const data = await apiCall(panel, "GET", "/api/presence_detection_designer/overview");
     panel._overview = data;
     panel._globalDraft = JSON.parse(JSON.stringify(data.global_settings || {}));
+    if (data.device_presets && typeof data.device_presets === "object") {
+      panel._devicePresets = data.device_presets;
+    }
     if (data.floorplan && !panel._activeFpDrag && !panel._fpDirty) {
       panel._floorplan = JSON.parse(JSON.stringify(data.floorplan));
     } else if (!panel._floorplan) {
@@ -67,6 +70,9 @@ export async function loadFloorplan(panel) {
       panel._floorplan = res.floorplan;
       panel._compiledTopology =
         res.compiled_topology || panel._compileFloorplanClient(panel._floorplan);
+    }
+    if (res && res.device_presets && typeof res.device_presets === "object") {
+      panel._devicePresets = res.device_presets;
     }
   } catch (_err) {
     if (!panel._floorplan) {
@@ -329,3 +335,61 @@ export async function refreshStateGraph(panel, entryId) {
   }
 }
 
+
+
+export async function saveDevicePreset(panel, preset) {
+  try {
+    const res = await apiCall(panel, "POST", "/api/presence_detection_designer/device_presets", {
+      action: "save",
+      preset,
+    });
+    if (res && res.presets) {
+      panel._devicePresets = res.presets;
+    }
+    const saved = res && res.preset ? res.preset : preset;
+    panel.showToast(`Saved preset: ${saved.label || saved.name}`, "info");
+    return saved;
+  } catch (err) {
+    panel.showToast(`Failed to save preset: ${err.message}`, "error");
+    return null;
+  }
+}
+
+
+export async function deleteDevicePreset(panel, presetId) {
+  try {
+    const res = await apiCall(
+      panel,
+      "DELETE",
+      `/api/presence_detection_designer/device_presets?id=${encodeURIComponent(presetId)}`
+    );
+    if (res && res.presets) {
+      panel._devicePresets = res.presets;
+    }
+    panel.showToast(`Deleted custom preset: ${presetId}`, "info");
+    panel.render();
+    return true;
+  } catch (err) {
+    panel.showToast(`Failed to delete preset: ${err.message}`, "error");
+    return false;
+  }
+}
+
+
+export async function importDevicePresets(panel, presets, replace = false) {
+  try {
+    const res = await apiCall(panel, "POST", "/api/presence_detection_designer/device_presets", {
+      action: "import",
+      presets,
+      replace: Boolean(replace),
+    });
+    if (res && res.presets) {
+      panel._devicePresets = res.presets;
+    }
+    panel.showToast(`Imported ${res?.imported ?? 0} custom preset(s)`, "info");
+    return res;
+  } catch (err) {
+    panel.showToast(`Failed to import presets: ${err.message}`, "error");
+    return null;
+  }
+}

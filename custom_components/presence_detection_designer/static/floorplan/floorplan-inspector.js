@@ -1,5 +1,5 @@
-import { PDD_DEVICE_MODEL_PRESETS } from "../shared/defaults.js";
 import { renderFloorplanSensorsColumn } from "./floorplan-sensors-inspector.js";
+import { renderPresetSelectOptions } from "./preset-library-modal.js";
 
 // Floorplan inspector panels (camera, subzones, alignment, doorways, sensors, BLE, coverage notes).
 
@@ -206,18 +206,13 @@ export function renderFloorplanInspector(panel, {
                   .join("")}
               </select>
               <div style="margin-bottom:8px;">
-                <small style="display:block;margin-bottom:2px;color:var(--ha-muted);">Hardware Model Preset (auto-sets FOV &amp; Range)</small>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px;gap:6px;">
+                  <small style="color:var(--ha-muted);">Hardware Model Preset (auto-sets FOV &amp; Range)</small>
+                  <button type="button" class="btn btn-sm" id="btn-fp-save-cam-preset" style="padding:1px 6px;font-size:10.5px;" title="Save these camera specs as a reusable preset">💾 Save as Preset</button>
+                </div>
                 <select class="select" id="fp-cam-preset-select" style="font-size:12px;">
                   <option value="">Custom / Manual FOV (${Number(selCam.fov_deg)}°)</option>
-                  ${Object.values(typeof PDD_DEVICE_MODEL_PRESETS !== "undefined" ? PDD_DEVICE_MODEL_PRESETS : {})
-                    .filter((p) => (p.category || p.device_type) === "camera")
-                    .map(
-                      (p) =>
-                        `<option value="${panel._escape(p.id)}" ${
-                          selCam.model_preset === p.id ? "selected" : ""
-                        }>${panel._escape(p.label || p.name)} — ${Number(p.fov_deg)}° FOV</option>`
-                    )
-                    .join("")}
+                  ${renderPresetSelectOptions(panel, "camera", selCam.model_preset)}
                 </select>
               </div>
               <div class="fp-fields-5">

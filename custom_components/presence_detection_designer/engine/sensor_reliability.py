@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-from ..spatial.floorplan_presets import DEVICE_MODEL_PRESETS
+from ..spatial.floorplan_presets import DEVICE_MODEL_PRESETS, merge_device_presets
 
 # Verified Ecobee motion entities across HomeKit Controller (300s reset cooldown)
 ECOBEE_MOTION_ENTITIES: frozenset[str] = frozenset(
@@ -198,6 +198,7 @@ def classify_sensor_reliability(
     cooldown_sec: float | None = None,
     battery_powered: bool | None = None,
     floorplan: dict[str, Any] | None = None,
+    custom_presets: dict[str, dict[str, Any]] | None = None,
 ) -> SensorReliabilityProfile:
     """Classify any HA entity into its PIR validation, human-exclusivity, and reliability profile."""
     eid = str(entity_id).strip()
@@ -213,7 +214,14 @@ def classify_sensor_reliability(
                     cooldown_sec = float(sen["cooldown_sec"])
                 break
 
-    preset_info = DEVICE_MODEL_PRESETS.get(str(preset_id or ""), {})
+    fp_custom = (
+        floorplan.get("custom_device_presets")
+        if isinstance(floorplan, dict) and isinstance(floorplan.get("custom_device_presets"), dict)
+        else None
+    )
+    active_custom = custom_presets if custom_presets is not None else fp_custom
+    preset_catalog = merge_device_presets(active_custom) if active_custom else DEVICE_MODEL_PRESETS
+    preset_info = preset_catalog.get(str(preset_id or ""), {})
     is_batt = (
         bool(battery_powered) if battery_powered is not None else eid in BATTERY_CAMERA_PIR_ENTITIES
     )
