@@ -333,9 +333,63 @@ export function bindFloorplanEvents(panel, root) {
     panel._cameraAlignmentError = null;
     panel.render();
   });
+  root.querySelector("#btn-fp-preset-library")?.addEventListener("click", () => {
+    panel._openPresetLibrary(null, null);
+  });
+  root.querySelector("#btn-fp-save-cam-preset")?.addEventListener("click", () => {
+    const fCams = (panel._floorplan?.cameras || []).filter(
+      (c) => (c.floor || "main") === panel._selectedFloorId
+    );
+    const selCamId =
+      panel._selectedCamEntity ||
+      root.querySelector("#fp-cam-select")?.value ||
+      (fCams[0]?.id || fCams[0]?.camera_entity);
+    const cam = (panel._floorplan?.cameras || []).find(
+      (c) => (c.id || c.camera_entity) === selCamId
+    );
+    if (!cam) return;
+    panel._openPresetLibrary(
+      {
+        id: "",
+        name: `${cam.name || "Custom Camera"} (${Math.round(cam.fov_deg || 110)}°)`,
+        category: "camera",
+        fov_deg: Number(cam.fov_deg || 110),
+        default_range_px: Number(cam.range_px || 450),
+        range_ft: Number(((Number(cam.range_px || 450)) / 15.8).toFixed(1)),
+      },
+      { type: "camera", id: cam.id || cam.camera_entity }
+    );
+  });
+  root.querySelector("#btn-fp-save-sensor-preset")?.addEventListener("click", () => {
+    const fSensors = (panel._floorplan?.sensors || []).filter(
+      (s) => (s.floor || "main") === panel._selectedFloorId
+    );
+    const selSenId =
+      panel._selectedSensorId ||
+      root.querySelector("#fp-sensor-select")?.value ||
+      fSensors[0]?.id;
+    const sen = (panel._floorplan?.sensors || []).find((s) => s.id === selSenId);
+    if (!sen) return;
+    const cat = sen.sensor_type === "door_contact" ? "door_contact" : "pir_motion";
+    panel._openPresetLibrary(
+      {
+        id: "",
+        name: `${sen.name || "Custom Sensor"}${cat === "pir_motion" ? ` (${Math.round(sen.fov_deg || 110)}°)` : ""}`,
+        category: cat,
+        fov_deg: Number(sen.fov_deg || 110),
+        default_range_px: Number(sen.range_px || 260),
+        range_ft: Number(((Number(sen.range_px || 260)) / 15.8).toFixed(1)),
+        inner_fov_deg: sen.inner_fov_deg || "",
+        inner_range_px: sen.inner_range_px || "",
+        cooldown_sec: sen.cooldown_sec ?? 30,
+      },
+      { type: "sensor", id: sen.id }
+    );
+  });
   root.querySelector("#fp-cam-preset-select")?.addEventListener("change", (e) => {
     const presetId = e.target.value;
-    const preset = typeof PDD_DEVICE_MODEL_PRESETS !== "undefined" ? PDD_DEVICE_MODEL_PRESETS[presetId] : null;
+    const catalog = panel._getDevicePresets ? panel._getDevicePresets() : (typeof PDD_DEVICE_MODEL_PRESETS !== "undefined" ? PDD_DEVICE_MODEL_PRESETS : {});
+    const preset = catalog[presetId] || null;
     const fCams = (panel._floorplan?.cameras || []).filter(
       (c) => (c.floor || "main") === panel._selectedFloorId
     );
@@ -364,7 +418,8 @@ export function bindFloorplanEvents(panel, root) {
   });
   root.querySelector("#fp-sensor-preset-select")?.addEventListener("change", (e) => {
     const presetId = e.target.value;
-    const preset = typeof PDD_DEVICE_MODEL_PRESETS !== "undefined" ? PDD_DEVICE_MODEL_PRESETS[presetId] : null;
+    const catalog = panel._getDevicePresets ? panel._getDevicePresets() : (typeof PDD_DEVICE_MODEL_PRESETS !== "undefined" ? PDD_DEVICE_MODEL_PRESETS : {});
+    const preset = catalog[presetId] || null;
     const fSensors = (panel._floorplan?.sensors || []).filter(
       (s) => (s.floor || "main") === panel._selectedFloorId
     );

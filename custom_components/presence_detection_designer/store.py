@@ -42,6 +42,10 @@ from .const import (
 from .engine.hmm_engine import DEFAULT_HMM_PARAMS, HouseHMMEngine, HouseTopologyModel
 from .spatial.ble_kalman_tracker import HouseEKFManager
 from .spatial.ble_scanner_hub import NativeBLEScannerHub
+from .spatial.floorplan_presets import (
+    merge_device_presets,
+    normalize_device_preset,
+)
 from .spatial.spatial_topology import get_default_floorplan
 from .store_defaults import (
     DEFAULT_GLOBAL_SETTINGS,
@@ -141,6 +145,71 @@ class PDDStore:
     def global_settings(self) -> dict[str, Any]:
         """Return global shared settings."""
         return self._data["global_settings"]
+
+    def get_custom_device_presets(self) -> dict[str, dict[str, Any]]:
+        """Return user-defined custom hardware model presets."""
+        raw = self._data["global_settings"].get("custom_device_presets")
+        return copy.deepcopy(raw) if isinstance(raw, dict) else {}
+
+    def get_device_presets(self) -> dict[str, dict[str, Any]]:
+        """Return merged catalog of built-in and custom hardware model presets."""
+        return merge_device_presets(self.get_custom_device_presets())
+
+    async def async_save_device_preset(self, raw_preset: dict[str, Any]) -> dict[str, Any]:
+        """Validate and persist a custom hardware model preset."""
+        saved = normalize_device_preset(raw_preset, builtin=False)
+        custom = self._data["global_settings"].get("custom_device_presets")
+        if not isinstance(custom, dict):
+            custom = {}
+            self._data["global_settings"]["custom_device_presets"] = custom
+        custom[saved["id"]] = copy.deepcopy(saved)
+        await self.async_save()
+        return saved
+
+    async def async_delete_device_preset(self, preset_id: str) -> bool:
+        """Delete a user-defined custom preset by ID (restores built-in if it was an override)."""
+        pid = str(preset_id or "").strip()
+        custom = self._data["global_settings"].get("custom_device_presets")
+        if not isinstance(custom, dict) or pid not in custom:
+            return False
+        custom.pop(pid, None)
+        await self.async_save()
+        return True
+
+    async def async_import_device_presets(
+        self,
+        raw_presets: list[dict[str, Any]] | dict[str, Any],
+        *,
+        replace: bool = False,
+    ) -> dict[str, dict[str, Any]]:
+        """Import multiple custom hardware model presets from a list or mapping."""
+        items: list[tuple[str | None, dict[str, Any]]] = []
+        if isinstance(raw_presets, list):
+            for entry in raw_presets:
+                if isinstance(entry, dict):
+                    items.append((None, entry))
+        elif isinstance(raw_presets, dict):
+            for pid, entry in raw_presets.items():
+                if isinstance(entry, dict):
+                    items.append((str(pid), entry))
+        else:
+            raise ValueError("Presets payload must be a list or dict")
+
+        if not items:
+            raise ValueError("No valid preset objects found in import payload")
+
+        normalized: dict[str, dict[str, Any]] = {}
+        for pid, entry in items:
+            norm = normalize_device_preset(entry, preset_id=pid, builtin=False)
+            normalized[norm["id"]] = norm
+
+        if replace or not isinstance(
+            self._data["global_settings"].get("custom_device_presets"), dict
+        ):
+            self._data["global_settings"]["custom_device_presets"] = {}
+        self._data["global_settings"]["custom_device_presets"].update(copy.deepcopy(normalized))
+        await self.async_save()
+        return normalized
 
     @property
     def rooms(self) -> dict[str, dict[str, Any]]:

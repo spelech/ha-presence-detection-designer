@@ -93,12 +93,10 @@ export function getActiveFloorContext(panel, selRoom) {
 
 
 export function isSpecLocked(panel, item) {
-  return Boolean(
-    item &&
-      item.model_preset &&
-      typeof PDD_DEVICE_MODEL_PRESETS !== "undefined" &&
-      PDD_DEVICE_MODEL_PRESETS[item.model_preset]
-  );
+  const catalog = panel && typeof panel._getDevicePresets === "function"
+    ? panel._getDevicePresets()
+    : (typeof PDD_DEVICE_MODEL_PRESETS !== "undefined" ? PDD_DEVICE_MODEL_PRESETS : {});
+  return Boolean(item && item.model_preset && catalog[item.model_preset]);
 }
 
 
