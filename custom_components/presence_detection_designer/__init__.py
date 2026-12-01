@@ -379,6 +379,57 @@ async def async_setup(hass: Any, config: dict[str, Any]) -> bool:
 
         await async_reset_house_vacancy(hass, clear_rooms=bool(call.data.get("clear_rooms", False)))
 
+    async def handle_set_proxy_calibration(call: Any) -> dict[str, Any]:
+        """Update BLE proxy calibration parameters (rssi_offset, ref_power, attenuation, enabled)."""
+        store = await async_get_store(hass)
+        fp = store.get_floorplan()
+        ble_proxies = fp.get("ble_proxies") or []
+        by_id = {str(p.get("id")): p for p in ble_proxies if isinstance(p, dict) and p.get("id")}
+
+        updates: list[dict[str, Any]] = []
+        raw_proxies = call.data.get("proxies")
+        if isinstance(raw_proxies, dict):
+            for pid, patch in raw_proxies.items():
+                if isinstance(patch, dict):
+                    updates.append({"proxy_id": str(pid), **patch})
+        elif isinstance(raw_proxies, list):
+            for item in raw_proxies:
+                if isinstance(item, dict) and (item.get("proxy_id") or item.get("id")):
+                    updates.append(dict(item))
+        elif call.data.get("proxy_id"):
+            updates.append(dict(call.data))
+
+        updated_ids: list[str] = []
+        not_found: list[str] = []
+        for upd in updates:
+            pid = str(upd.get("proxy_id") or upd.get("id") or "").strip()
+            proxy = by_id.get(pid)
+            if proxy is None:
+                if pid:
+                    not_found.append(pid)
+                continue
+            for num_key in ("rssi_offset", "ref_power", "attenuation"):
+                if num_key in upd:
+                    val = upd[num_key]
+                    if val is None or val == "":
+                        proxy.pop(num_key, None)
+                    else:
+                        proxy[num_key] = float(val)
+            if "enabled" in upd:
+                proxy["enabled"] = bool(upd["enabled"])
+            if "scanner_source" in upd:
+                src = str(upd["scanner_source"] or "").strip()
+                if src:
+                    proxy["scanner_source"] = src
+                else:
+                    proxy.pop("scanner_source", None)
+            updated_ids.append(pid)
+
+        if updated_ids:
+            await store.async_save_floorplan(fp)
+
+        return {"updated": updated_ids, "not_found": not_found}
+
     if hasattr(hass, "services") and not hass.services.has_service(DOMAIN, "verify_presence"):
         _register_service(hass, "verify_presence", handle_verify_presence)
         _register_service(hass, "force_refresh", handle_force_refresh)
@@ -386,6 +437,12 @@ async def async_setup(hass: Any, config: dict[str, Any]) -> bool:
         _register_service(hass, "clear_manual_intent", handle_clear_manual_intent)
         _register_service(hass, "set_house_occupant_count", handle_set_house_occupant_count)
         _register_service(hass, "reset_vacancy", handle_reset_vacancy)
+        _register_service(
+            hass,
+            "set_proxy_calibration",
+            handle_set_proxy_calibration,
+            supports_optional_response=True,
+        )
         _register_service(
             hass, "explain_presence", handle_explain_presence, supports_optional_response=True
         )

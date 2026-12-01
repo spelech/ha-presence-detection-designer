@@ -182,3 +182,64 @@ reset_vacancy:
       default: false
       selector:
         boolean:
+
+set_proxy_calibration:
+  name: Set BLE Proxy Calibration
+  description: Update per-proxy BLE RSSI calibration parameters (rssi_offset, ref_power, attenuation, enabled, scanner_source) on the stored floorplan. Supports updating a single proxy or bulk updates via proxies.
+  fields:
+    proxy_id:
+      name: Proxy ID
+      description: Floorplan BLE proxy ID (e.g. kitchen_bt_proxy, family_room_speaker).
+      required: false
+      selector:
+        text:
+    rssi_offset:
+      name: RSSI Offset (dB)
+      description: Per-scanner RSSI offset in dB added to raw RSSI before distance conversion. Pass empty/null to reset to 0.
+      required: false
+      selector:
+        number:
+          min: -30
+          max: 30
+          step: 0.5
+          unit_of_measurement: dB
+          mode: box
+    ref_power:
+      name: Reference Power (dBm at 1m)
+      description: Optional per-proxy 1m reference power override (default -55 dBm).
+      required: false
+      selector:
+        number:
+          min: -100
+          max: -20
+          step: 0.5
+          unit_of_measurement: dBm
+          mode: box
+    attenuation:
+      name: Path-Loss Attenuation (n)
+      description: Optional per-proxy path-loss exponent override (default 3.0).
+      required: false
+      selector:
+        number:
+          min: 1.0
+          max: 6.0
+          step: 0.1
+          mode: box
+    enabled:
+      name: Enabled
+      description: Set to false to exclude this BLE proxy from PDD EKF range collection without deleting it from the floorplan.
+      required: false
+      selector:
+        boolean:
+    scanner_source:
+      name: Scanner Source MAC
+      description: Optional Bluetooth scanner MAC address (e.g. 08:3A:F2:6F:A9:8A).
+      required: false
+      selector:
+        text:
+    proxies:
+      name: Bulk Proxy Calibration Map/List
+      description: Optional dict keyed by proxy_id (or list of {proxy_id, rssi_offset, ref_power, attenuation, enabled}) to calibrate multiple proxies in one call.
+      required: false
+      selector:
+        object:

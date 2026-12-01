@@ -332,7 +332,7 @@ class NativeBLEScannerHub:
 
         for scanner in scanners:
             proxy = _match_scanner_to_proxy(hass, scanner, by_source, by_key, by_room)
-            if proxy is None:
+            if proxy is None or proxy.get("enabled") is False:
                 continue
             pid = str(proxy.get("id") or _norm_token(getattr(scanner, "name", "")))
             matched_scanners.append((scanner, proxy, pid))

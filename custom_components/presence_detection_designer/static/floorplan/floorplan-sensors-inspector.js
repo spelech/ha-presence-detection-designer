@@ -104,17 +104,57 @@ export function renderFloorplanSensorsColumn(panel, {
             <!-- BLE Proxies on this floor -->
             <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--ha-divider);">
               <div style="font-size:12.5px;font-weight:600;margin-bottom:6px;">📶 BLE Proxy Anchors on Floor (${fProxies.length})</div>
-              <div style="display:flex;flex-direction:column;gap:4px;max-height:110px;overflow:auto;">
+              <div style="display:flex;flex-direction:column;gap:4px;max-height:130px;overflow:auto;">
                 ${fProxies
-                  .map(
-                    (bp) => `
-                  <div style="display:flex;justify-content:space-between;align-items:center;background:var(--ha-subtle);padding:4px 8px;border-radius:6px;font-size:11.5px;">
+                  .map((bp) => {
+                    const isSel = selBleProxy && bp.id === selBleProxy.id;
+                    const off = Number(bp.rssi_offset || 0);
+                    const offLabel =
+                      bp.enabled === false
+                        ? `<span style="color:var(--ha-danger-text);font-weight:600;">OFF</span>`
+                        : off !== 0
+                          ? `<span style="color:#0d9488;font-weight:600;">${off > 0 ? "+" : ""}${off} dB</span>`
+                          : `<span>0 dB</span>`;
+                    return `
+                  <div class="fp-ble-row" data-ble-proxy-id="${panel._escape(bp.id)}" style="display:flex;justify-content:space-between;align-items:center;background:${isSel ? "var(--ha-primary-subtle, rgba(13,148,136,0.14))" : "var(--ha-subtle)"};border:1px solid ${isSel ? "#0d9488" : "transparent"};padding:4px 8px;border-radius:6px;font-size:11.5px;cursor:pointer;">
                     <span><strong>${panel._escape(bp.name || bp.id)}</strong> (${panel._escape(bp.host_room)})</span>
-                    <span style="font-family:var(--ha-mono);color:var(--ha-muted);">(${Number(bp.x)}, ${Number(bp.y)}) r=${Number(bp.radius_px || 200)}</span>
-                  </div>`
-                  )
+                    <span style="font-family:var(--ha-mono);color:var(--ha-muted);display:flex;gap:8px;align-items:center;">${offLabel}<span>(${Number(bp.x)}, ${Number(bp.y)})</span></span>
+                  </div>`;
+                  })
                   .join("")}
               </div>
+              ${
+                selBleProxy
+                  ? `
+                <div style="margin-top:8px;padding:8px;border-radius:8px;background:var(--ha-subtle);border:1px solid var(--ha-divider);">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;">
+                    <span style="font-size:11.5px;font-weight:700;color:#0d9488;">📶 ${panel._escape(selBleProxy.name || selBleProxy.id)}</span>
+                    <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;">
+                      <input type="checkbox" class="fp-ble-enabled-toggle" ${selBleProxy.enabled !== false ? "checked" : ""} />
+                      <span>Enabled</span>
+                    </label>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:6px;">
+                    <div>
+                      <small>RSSI Offset (dB)</small>
+                      <input type="number" step="0.5" min="-30" max="30" class="input fp-ble-field" data-key="rssi_offset" value="${selBleProxy.rssi_offset ?? ""}" placeholder="0" style="font-size:12px;" />
+                    </div>
+                    <div>
+                      <small>Ref Power (dBm)</small>
+                      <input type="number" step="0.5" min="-100" max="-20" class="input fp-ble-field" data-key="ref_power" value="${selBleProxy.ref_power ?? ""}" placeholder="-55" style="font-size:12px;" />
+                    </div>
+                    <div>
+                      <small>Attenuation (n)</small>
+                      <input type="number" step="0.1" min="1" max="6" class="input fp-ble-field" data-key="attenuation" value="${selBleProxy.attenuation ?? ""}" placeholder="3.0" style="font-size:12px;" />
+                    </div>
+                  </div>
+                  <div>
+                    <small>Scanner MAC (optional)</small>
+                    <input type="text" class="input fp-ble-field" data-key="scanner_source" value="${panel._escape(selBleProxy.scanner_source || "")}" placeholder="Auto-matched or AA:BB:CC:DD:EE:FF" style="font-size:11.5px;font-family:var(--ha-mono);" />
+                  </div>
+                </div>`
+                  : ""
+              }
             </div>
   `;
 }
