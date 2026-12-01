@@ -36,10 +36,11 @@ from .sensor_reliability import (
 TRANSIT_ROOMS: frozenset[str] = frozenset(
     {"Front Entry", "Upstairs Hallway & Stairs", "Laundry Room"}
 )
-SLEEP_BATH_ROOMS: frozenset[str] = frozenset(
-    {"Master Bedroom", "Master Bathroom", "Kids Room", "Guest Room"}
+SLEEP_ROOMS: frozenset[str] = frozenset(
+    {"Master Bedroom", "Margot's Room", "Kids Room", "Guest Room"}
 )
-EXTERIOR_BIRTH_ROOMS: frozenset[str] = frozenset({"Garage", "Front Entry", "Kitchen"})
+BATH_ROOMS: frozenset[str] = frozenset({"Master Bathroom", "Hallway Bathroom"})
+EXTERIOR_ENTRY_ROOMS: frozenset[str] = frozenset({"Garage", "Front Entry", "Kitchen"})
 OPEN_PLAN_MAIN_ROOMS: frozenset[str] = frozenset(
     {"Dining Room", "Living Room", "Kitchen", "Family Room", "Front Entry"}
 )
@@ -171,6 +172,9 @@ class RoomBeliefSnapshot:
     ekf_room_prob: float
     active_drivers: tuple[str, ...] = ()
     last_human_phys_age_sec: float = 999999.0
+    num_doorways: int = 0
+    is_dead_end: bool = False
+    has_high_value_sensor: bool = True
 
 
 class HouseTopologyModel:
@@ -221,6 +225,20 @@ class HouseTopologyModel:
                 adj[b].add(a)
         self.connected_rooms: dict[str, tuple[str, ...]] = {
             r: tuple(sorted(adj[r])) for r in self.tracked_rooms
+        }
+        self.room_num_doorways: dict[str, int] = {}
+        for r in self.tracked_rooms:
+            cfg = self.room_configs.get(r, {})
+            raw_nd = cfg.get("num_doorways")
+            if raw_nd is not None:
+                try:
+                    self.room_num_doorways[r] = max(0, int(raw_nd))
+                except (TypeError, ValueError):
+                    self.room_num_doorways[r] = len(self.connected_rooms[r])
+            else:
+                self.room_num_doorways[r] = len(self.connected_rooms[r])
+        self.room_is_dead_end: dict[str, bool] = {
+            r: self.room_num_doorways[r] == 1 for r in self.tracked_rooms
         }
 
         self.is_bounded_room: dict[str, bool] = {}
@@ -364,7 +382,7 @@ class HouseTopologyModel:
                     seen_pir_eids[r].add(eid_s)
             for beid in cfg.get("boundary_entities") or []:
                 beid_s = str(beid)
-                if beid_s.startswith("binary_sensor."):
+                if beid_s.startswith(("binary_sensor.", "cover.")):
                     self.door_connected_rooms[beid_s] = tuple(
                         sorted(set(self.door_connected_rooms.get(beid_s, ())) | {r})
                     )
@@ -389,6 +407,19 @@ class HouseTopologyModel:
         self.room_shade_entities: dict[str, tuple[str, ...]] = {
             r: tuple(ROOM_SHADE_ENTITIES.get(r, ())) for r in self.tracked_rooms
         }
+
+        # Determine whether each room has a high-value interior camera sensor
+        self.room_has_high_value_sensor: dict[str, bool] = {}
+        for r in self.tracked_rooms:
+            if self.room_has_dedicated_camera.get(r, False):
+                self.room_has_high_value_sensor[r] = True
+            elif r in self.room_coverage:
+                cov = float(self.room_coverage[r].get("max_coverage_pct", 0.0))
+                self.room_has_high_value_sensor[r] = (
+                    bool(self.room_camera_subzones[r]) and cov >= 25.0
+                )
+            else:
+                self.room_has_high_value_sensor[r] = bool(self.room_camera_subzones[r])
 
         # Per-room spillover exposure for automation confidence recommendations
         self.room_spillover_exposure: dict[str, float] = {r: 0.0 for r in self.tracked_rooms}
@@ -492,4 +523,7 @@ def build_room_belief_snapshot(
         ekf_room_prob=round(ekf_room_prob, 4),
         active_drivers=tuple(dict.fromkeys(active_drivers)),
         last_human_phys_age_sec=round(phys_age, 1),
+        num_doorways=topo.room_num_doorways.get(room, 0),
+        is_dead_end=topo.room_is_dead_end.get(room, False),
+        has_high_value_sensor=topo.room_has_high_value_sensor.get(room, True),
     )

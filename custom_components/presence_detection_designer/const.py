@@ -15,6 +15,7 @@ CONF_INACTIVITY_TIMEOUT = "inactivity_timeout"
 CONF_GRACE_TIMEOUT = "grace_timeout"
 CONF_EXTEND_TIMEOUT = "extend_timeout"
 CONF_CONNECTED_ROOMS = "connected_rooms"
+CONF_NUM_DOORWAYS = "num_doorways"
 
 # Bayesian sensor fusion configuration
 CONF_BAYESIAN_ENABLED = "bayesian_enabled"

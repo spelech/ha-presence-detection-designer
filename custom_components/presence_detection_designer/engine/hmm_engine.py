@@ -11,10 +11,11 @@ from .hmm_topology import (
     _L_MAX,
     _L_MIN,
     _L_PRIOR,
+    BATH_ROOMS,
     DEFAULT_HMM_PARAMS,
-    EXTERIOR_BIRTH_ROOMS,
+    EXTERIOR_ENTRY_ROOMS,
     OPEN_PLAN_MAIN_ROOMS,
-    SLEEP_BATH_ROOMS,
+    SLEEP_ROOMS,
     TRANSIT_ROOMS,
     HouseTopologyModel,
     PIRBinding,
@@ -28,10 +29,11 @@ from .hmm_topology import (
 )
 
 __all__ = [
+    "BATH_ROOMS",
     "DEFAULT_HMM_PARAMS",
-    "EXTERIOR_BIRTH_ROOMS",
+    "EXTERIOR_ENTRY_ROOMS",
     "OPEN_PLAN_MAIN_ROOMS",
-    "SLEEP_BATH_ROOMS",
+    "SLEEP_ROOMS",
     "TRANSIT_ROOMS",
     "HouseHMMEngine",
     "HouseTopologyModel",
@@ -155,7 +157,7 @@ class HouseHMMEngine:
             val = str(raw).strip().lower() if raw is not None else "off"
             states[eid] = val
             prev = self._prev_states.get(eid)
-            if val == "on" and prev != "on":
+            if val in ("on", "open", "opening") and prev not in ("on", "open", "opening"):
                 self._last_rise_ts[eid] = now_ts
         self._prev_states = states
 
@@ -167,7 +169,7 @@ class HouseHMMEngine:
                 if states.get(seid) in ("moving", "opening", "closing"):
                     self._last_shade_move_ts[r] = now_ts
             for d_eid in topo.room_door_contacts[r]:
-                if states.get(d_eid) in ("on", "open"):
+                if states.get(d_eid) in ("on", "open", "opening"):
                     self._last_door_open_ts[r] = now_ts
 
         # Determine whether to advance the atomic 1 Hz coupled predict+update+decay step.
@@ -357,20 +359,42 @@ class HouseHMMEngine:
                     step_llr = pir_llr * (0.45 if age > 1.0 else 1.15) * w_latch * atten
                     if nb_active and age <= 1.0 and atten >= 0.65:
                         step_llr += 0.85
+                    if (
+                        not topo.room_has_high_value_sensor.get(r, True)
+                        and age <= 1.0
+                        and atten >= 0.45
+                    ):
+                        # In rooms lacking high-value interior camera coverage, a fresh
+                        # corroborated PIR is primary evidence and should reliably cross
+                        # entry/lighting thresholds on its own.
+                        self.log_odds[r] = max(self.log_odds[r], _L_PRIOR)
+                        step_llr *= 1.75
                     self.log_odds[r] += step_llr
 
-        # 3) Door contacts (entry boost to connected rooms when not pure pet noise)
+        # 3) Door contacts / covers (entry boost to connected rooms when not pure pet noise)
         door_human_ok = ekf_init or not self._is_any_open_plan_pet_active(now_ts, window_sec=12.0)
         if door_human_ok:
             for deid, drooms in topo.door_connected_rooms.items():
-                if states.get(deid) in ("on", "open") and self._rise_age(deid, now_ts) <= 1.0:
+                if (
+                    states.get(deid) in ("on", "open", "opening")
+                    and self._rise_age(deid, now_ts) <= 1.0
+                ):
                     for dr in drooms:
                         if dr in self.log_odds:
+                            is_entry_door_room = (
+                                topo.is_bounded_room.get(dr, False) or dr in EXTERIOR_ENTRY_ROOMS
+                            )
                             key = (deid, dr)
                             if self._applied_sec_bucket.get(key) != sec_bucket:
                                 self._applied_sec_bucket[key] = sec_bucket
-                                self.log_odds[dr] += 0.9
+                                if is_entry_door_room:
+                                    self.log_odds[dr] = max(self.log_odds[dr], _L_PRIOR) + 3.4
+                                else:
+                                    self.log_odds[dr] += 0.9
                             self.last_human_phys_ts[dr] = now_ts
+                            if is_entry_door_room:
+                                fresh_human_room[dr] = True
+                                self.last_fresh_trigger_ts[dr] = now_ts
                             active_drivers[dr].append(f"door:{deid}")
 
         # 4) Continuous-time hazard decay, clear-camera negative space & graph coupling
@@ -383,9 +407,9 @@ class HouseHMMEngine:
             h = base_hazard
             if r in TRANSIT_ROOMS:
                 h *= transit_mult
-            elif r in SLEEP_BATH_ROOMS:
+            elif r in SLEEP_ROOMS or r in BATH_ROOMS:
                 h *= 0.65
-            elif r in EXTERIOR_BIRTH_ROOMS and not self.occupied[r]:
+            elif r in EXTERIOR_ENTRY_ROOMS and not self.occupied[r]:
                 h *= 0.9
 
             ecobee_on = any(states.get(eid) == "on" for eid in topo.room_ecobee_motion[r]) or any(
@@ -405,7 +429,31 @@ class HouseHMMEngine:
                 and ekf_conf >= 0.30
                 and not other_room_active
             )
-            if sust or ekf_stationary_hold or (self.occupied[r] and ekf_confirming and ecobee_on):
+            # Dead-end blind-spot hold: in a single-doorway bathroom (e.g. showering in
+            # Master Bathroom where PIR/doorway camera cannot see behind the shower glass
+            # and the user's phone may remain in the adjacent bedroom), hold occupancy
+            # until the sole connected room detects a fresh exit after our last physical
+            # trigger, capped at 45 minutes without physical activity.
+            dead_end_exit_active = any(
+                self.last_fresh_trigger_ts[nb] > self.last_human_phys_ts[r] + 2.0
+                or (cam_active_room.get(nb, False) and (now_ts - self.last_human_phys_ts[r]) >= 5.0)
+                for nb in topo.connected_rooms[r]
+            )
+            dead_end_hold = (
+                self.occupied[r]
+                and topo.room_is_dead_end.get(r, False)
+                and r in BATH_ROOMS
+                and not dead_end_exit_active
+                and (now_ts - self.last_human_phys_ts[r]) <= 2700.0
+            )
+            if dead_end_hold:
+                active_drivers[r].append("dead_end_hold")
+            if (
+                sust
+                or ekf_stationary_hold
+                or dead_end_hold
+                or (self.occupied[r] and ekf_confirming and ecobee_on)
+            ):
                 h *= sustain_mult
 
             cur_l += h * (_L_PRIOR - cur_l) * 3.5 * dt
@@ -418,7 +466,7 @@ class HouseHMMEngine:
             cov_pct = float(topo.room_coverage.get(r, {}).get("max_coverage_pct", 0.0))
             if cov_pct > 0.0 and self._is_camera_clear(r, states) and cur_l > _L_PRIOR:
                 neg_mult = 1.0
-                if sust or ekf_stationary_hold or (ekf_confirming and ecobee_on):
+                if sust or ekf_stationary_hold or dead_end_hold or (ekf_confirming and ecobee_on):
                     neg_mult = 0.08
                 elif ekf_confirming and r not in TRANSIT_ROOMS and not other_room_active:
                     neg_mult = 0.35
@@ -427,6 +475,7 @@ class HouseHMMEngine:
             if (
                 not cam_active_room[r]
                 and not sust
+                and not dead_end_hold
                 and (now_ts - self.last_fresh_trigger_ts[r]) >= 5.0
             ):
                 nb_fresh = any(
@@ -445,7 +494,9 @@ class HouseHMMEngine:
 
             if ekf_init:
                 signed = (2.0 * p_ekf_r - 1.0) * ekf_conf
-                if signed < 0.0 and (cam_active_room[r] or sust):
+                if signed < 0.0 and dead_end_hold:
+                    signed = 0.0
+                elif signed < 0.0 and (cam_active_room[r] or sust):
                     signed *= 0.12
                 cur_l += ekf_gain * signed * dt
                 if p_ekf_r >= 0.35:
