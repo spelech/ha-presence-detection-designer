@@ -66,6 +66,7 @@ def test_ble_scanner_hub_skips_disabled_proxies_and_applies_rssi_offset() -> Non
     trackers, ranges = hub.collect_proxy_ranges(
         hass,
         floorplan,
+        now_mono,
         [phone_mac],
         scanners_override=scanners,
         now_mono_override=now_mono,
