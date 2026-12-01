@@ -42,6 +42,7 @@ from .views_analytics import (
     PDDStatisticsView,
     PDDTimelineReconstructionView,
 )
+from .views_presets import PDDDevicePresetsView
 from .views_spatial import (
     PDDCameraAlignView,
     PDDFloorplanView,
@@ -52,6 +53,7 @@ from .views_spatial import (
 __all__ = [
     "HomeAssistantView",
     "PDDCameraAlignView",
+    "PDDDevicePresetsView",
     "PDDFloorplanView",
     "PDDGlobalSettingsView",
     "PDDNotificationTestView",
@@ -144,6 +146,7 @@ class PDDOverviewView(HomeAssistantView):
                 "areas": areas,
                 "entities": entities,
                 "presets": build_presets_metadata(),
+                "device_presets": store.get_device_presets(),
                 "floorplan": floorplan,
                 "compiled_topology": compiled_topology,
                 "spatial_inference": spatial_inference,
@@ -456,6 +459,7 @@ def async_register_views(hass: Any) -> None:
         PDDStatisticsView,
         PDDReplayView,
         PDDFloorplanView,
+        PDDDevicePresetsView,
         PDDCameraAlignView,
         PDDNotificationTestView,
         PDDTimelineReconstructionView,

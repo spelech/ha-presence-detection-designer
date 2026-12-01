@@ -61,6 +61,7 @@ DEFAULT_GLOBAL_SETTINGS: dict[str, Any] = {
     "door_duplicate_window": DEFAULT_DOOR_DUPLICATE_WINDOW,
     "exit_corroborators": dict(DEFAULT_EXIT_CORROBORATORS),
     "exit_corroboration_window": DEFAULT_EXIT_CORROBORATION_WINDOW,
+    "custom_device_presets": {},
 }
 
 

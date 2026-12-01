@@ -4,8 +4,26 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from pathlib import Path
 from typing import Any
+
+VALID_PRESET_CATEGORIES = ("camera", "pir_motion", "door_contact", "ble_proxy")
+DEFAULT_PX_PER_FOOT = 15.8
+
+ROOM_TYPE_DEFAULT_TIMEOUTS: dict[str, int] = {
+    "entryway": 60,
+    "hallway": 60,
+    "bathroom": 600,
+    "bedroom": 300,
+    "office": 240,
+    "living": 180,
+    "kitchen": 180,
+    "dining": 180,
+    "garage": 180,
+    "utility": 180,
+    "theater": 240,
+}
 
 # Whole-frame camera person entities that span into adjacent rooms/doorways/pathways
 SPILLOVER_CAMERA_ENTITIES: dict[str, list[str]] = {
@@ -335,7 +353,251 @@ DEVICE_MODEL_PRESETS: dict[str, dict[str, Any]] = {
         "radius_px": 210,
         "description": "Onboard / USB Bluetooth adapter on the Home Assistant host (hci0).",
     },
+    "unifi_g5_turret_ultra": {
+        "id": "unifi_g5_turret_ultra",
+        "name": "UniFi Protect G5 Turret Ultra (102° FOV)",
+        "label": "UniFi G5 Turret Ultra (102° FOV)",
+        "category": "camera",
+        "device_type": "camera",
+        "manufacturer": "Ubiquiti",
+        "model": "UVC-G5-Turret-Ultra",
+        "fov_deg": 102,
+        "horizontal_fov_deg": 102,
+        "vertical_fov_deg": 55,
+        "mount_pitch_deg": 20,
+        "default_range_px": 480,
+        "range_ft": 30.0,
+        "range_m": 9.1,
+        "description": "2K PoE turret camera with 102.4° horizontal FOV and 54.9° vertical FOV.",
+    },
+    "reolink_duo_2_poe": {
+        "id": "reolink_duo_2_poe",
+        "name": "Reolink Duo 2 PoE (180° Dual-Lens Panorama)",
+        "label": "Reolink Duo 2 PoE (180° FOV)",
+        "category": "camera",
+        "device_type": "camera",
+        "manufacturer": "Reolink",
+        "model": "Duo 2 PoE",
+        "fov_deg": 180,
+        "horizontal_fov_deg": 180,
+        "vertical_fov_deg": 60,
+        "mount_pitch_deg": 15,
+        "default_range_px": 460,
+        "range_ft": 29.0,
+        "range_m": 8.8,
+        "description": "Dual-lens stitched 180° horizontal panoramic camera.",
+    },
+    "philips_hue_motion": {
+        "id": "philips_hue_motion",
+        "name": "Philips Hue Indoor Motion Sensor (100° / 5m Zigbee PIR)",
+        "label": "Philips Hue Motion Sensor (100° / 5m)",
+        "category": "pir_motion",
+        "device_type": "pir_motion",
+        "manufacturer": "Philips Hue",
+        "model": "SML003 / 9290030675",
+        "fov_deg": 100,
+        "default_range_px": 260,
+        "range_ft": 16.4,
+        "range_m": 5.0,
+        "cooldown_sec": 10,
+        "description": "Fast-reset Zigbee PIR motion + lux + temperature sensor (100° FOV, 5m range, ~10s reset).",
+    },
+    "aqara_motion_p1": {
+        "id": "aqara_motion_p1",
+        "name": "Aqara Motion Sensor P1 (170° / 7m Zigbee PIR)",
+        "label": "Aqara Motion Sensor P1 (170° / 7m)",
+        "category": "pir_motion",
+        "device_type": "pir_motion",
+        "manufacturer": "Aqara",
+        "model": "MS-S02 (P1)",
+        "fov_deg": 170,
+        "default_range_px": 365,
+        "range_ft": 23.0,
+        "range_m": 7.0,
+        "cooldown_sec": 30,
+        "description": "Wide 170° Zigbee 3.0 PIR with configurable detection timeout (1–200s) and 7m range.",
+    },
+    "thirdreality_pir": {
+        "id": "thirdreality_pir",
+        "name": "ThirdReality Zigbee Motion Sensor (120° / 6m PIR)",
+        "label": "ThirdReality Zigbee PIR (120° / 6m)",
+        "category": "pir_motion",
+        "device_type": "pir_motion",
+        "manufacturer": "ThirdReality",
+        "model": "3RMS16BZ",
+        "fov_deg": 120,
+        "default_range_px": 315,
+        "range_ft": 20.0,
+        "range_m": 6.1,
+        "cooldown_sec": 30,
+        "description": "AAA-powered Zigbee 3.0 PIR motion sensor with 120° FOV and 20 ft range.",
+    },
 }
+
+
+def slugify_preset_id(name: str) -> str:
+    """Convert a human-readable preset name into a safe lowercase slug ID."""
+    slug = re.sub(r"[^a-z0-9]+", "_", str(name or "").strip().lower()).strip("_")
+    return slug[:64] if slug else ""
+
+
+def _opt_float(val: Any, *, lo: float | None = None, hi: float | None = None) -> float | None:
+    if val is None or val == "":
+        return None
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return None
+    if lo is not None:
+        num = max(lo, num)
+    if hi is not None:
+        num = min(hi, num)
+    return num
+
+
+def normalize_device_preset(
+    raw: dict[str, Any],
+    *,
+    preset_id: str | None = None,
+    builtin: bool = False,
+    px_per_foot: float = DEFAULT_PX_PER_FOOT,
+) -> dict[str, Any]:
+    """Validate and normalize a hardware model preset dictionary."""
+    if not isinstance(raw, dict):
+        raise ValueError("Preset must be a dictionary")
+
+    name = str(raw.get("name") or raw.get("label") or "").strip()
+    label = str(raw.get("label") or name).strip()
+    if not name:
+        raise ValueError("Preset 'name' or 'label' is required")
+
+    pid = str(preset_id or raw.get("id") or "").strip()
+    pid = slugify_preset_id(pid) if pid else slugify_preset_id(name)
+    if not pid:
+        raise ValueError("Preset 'id' could not be derived from name")
+
+    category = str(raw.get("category") or raw.get("device_type") or "pir_motion").strip().lower()
+    if category not in VALID_PRESET_CATEGORIES:
+        raise ValueError(
+            f"Invalid preset category '{category}'; expected one of {VALID_PRESET_CATEGORIES}"
+        )
+
+    out: dict[str, Any] = {
+        "id": pid,
+        "name": name,
+        "label": label,
+        "category": category,
+        "device_type": category,
+        "builtin": bool(builtin),
+    }
+
+    for text_key in ("manufacturer", "model", "description", "recommended_weight"):
+        val = str(raw.get(text_key) or "").strip()
+        if val:
+            out[text_key] = val
+
+    scale = max(1.0, float(px_per_foot or DEFAULT_PX_PER_FOOT))
+
+    if category in ("camera", "pir_motion"):
+        fov = _opt_float(raw.get("fov_deg"), lo=10.0, hi=360.0)
+        hfov = _opt_float(raw.get("horizontal_fov_deg"), lo=10.0, hi=360.0)
+        if fov is None and hfov is not None:
+            fov = hfov
+        if fov is None:
+            fov = 110.0
+        out["fov_deg"] = round(fov, 1)
+        if hfov is not None:
+            out["horizontal_fov_deg"] = round(hfov, 1)
+        vfov = _opt_float(raw.get("vertical_fov_deg"), lo=10.0, hi=180.0)
+        if vfov is not None:
+            out["vertical_fov_deg"] = round(vfov, 1)
+        pitch = _opt_float(raw.get("mount_pitch_deg"), lo=0.0, hi=90.0)
+        if pitch is not None:
+            out["mount_pitch_deg"] = round(pitch, 1)
+        height_ft = _opt_float(raw.get("mount_height_ft"), lo=0.5, hi=30.0)
+        if height_ft is not None:
+            out["mount_height_ft"] = round(height_ft, 2)
+
+        range_ft = _opt_float(raw.get("range_ft"), lo=1.0, hi=200.0)
+        range_m = _opt_float(raw.get("range_m"), lo=0.3, hi=60.0)
+        range_px = _opt_float(raw.get("default_range_px"), lo=20.0, hi=2000.0)
+        if range_ft is None and range_m is not None:
+            range_ft = round(range_m * 3.28084, 1)
+        if range_m is None and range_ft is not None:
+            range_m = round(range_ft / 3.28084, 1)
+        if range_px is None and range_ft is not None:
+            range_px = round(range_ft * scale)
+        if range_px is None:
+            range_px = 450.0 if category == "camera" else 280.0
+        if range_ft is None:
+            range_ft = round(range_px / scale, 1)
+            range_m = round(range_ft / 3.28084, 1)
+
+        out["default_range_px"] = int(round(range_px))
+        out["range_ft"] = round(range_ft, 1)
+        if range_m is not None:
+            out["range_m"] = round(range_m, 1)
+
+        inner_fov = _opt_float(raw.get("inner_fov_deg"), lo=5.0, hi=360.0)
+        inner_ft = _opt_float(raw.get("inner_range_ft"), lo=1.0, hi=200.0)
+        inner_px = _opt_float(raw.get("inner_range_px"), lo=20.0, hi=2000.0)
+        if inner_fov is not None and (inner_px is not None or inner_ft is not None):
+            if inner_px is None and inner_ft is not None:
+                inner_px = round(inner_ft * scale)
+            if inner_ft is None and inner_px is not None:
+                inner_ft = round(inner_px / scale, 1)
+            out["inner_fov_deg"] = round(inner_fov, 1)
+            out["inner_range_px"] = int(round(inner_px))  # type: ignore[arg-type]
+            if inner_ft is not None:
+                out["inner_range_ft"] = round(inner_ft, 1)
+                out["inner_range_m"] = round(inner_ft / 3.28084, 1)
+
+        cooldown = _opt_float(raw.get("cooldown_sec"), lo=0.0, hi=3600.0)
+        if cooldown is not None:
+            out["cooldown_sec"] = int(round(cooldown))
+        occ_cooldown = _opt_float(raw.get("occupancy_cooldown_sec"), lo=0.0, hi=7200.0)
+        if occ_cooldown is not None:
+            out["occupancy_cooldown_sec"] = int(round(occ_cooldown))
+
+    elif category == "door_contact":
+        gap = _opt_float(raw.get("actuation_gap_mm"), lo=1.0, hi=200.0)
+        if gap is not None:
+            out["actuation_gap_mm"] = int(round(gap))
+        resp = _opt_float(raw.get("response_ms"), lo=10.0, hi=10000.0)
+        if resp is not None:
+            out["response_ms"] = int(round(resp))
+
+    elif category == "ble_proxy":
+        rad = _opt_float(raw.get("radius_px"), lo=40.0, hi=1000.0)
+        out["radius_px"] = int(round(rad if rad is not None else 210.0))
+
+    return out
+
+
+def merge_device_presets(
+    custom_presets: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Return merged catalog of built-in presets plus user custom presets."""
+    merged: dict[str, dict[str, Any]] = {}
+    for pid, spec in DEVICE_MODEL_PRESETS.items():
+        item = copy.deepcopy(spec)
+        item["builtin"] = True
+        merged[pid] = item
+
+    if isinstance(custom_presets, dict):
+        for pid, raw in custom_presets.items():
+            if not isinstance(raw, dict):
+                continue
+            try:
+                norm = normalize_device_preset(raw, preset_id=pid, builtin=False)
+            except ValueError:
+                continue
+            if norm["id"] in DEVICE_MODEL_PRESETS:
+                norm["overrides_builtin"] = True
+            merged[norm["id"]] = norm
+
+    return merged
+
 
 _FLOORPLAN_JSON_PATH = Path(__file__).parent.parent / "default_floorplan.json"
 DEFAULT_HOUSE_FLOORPLAN: dict[str, Any] = json.loads(

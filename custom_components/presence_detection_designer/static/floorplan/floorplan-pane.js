@@ -84,6 +84,9 @@ export function renderFloorplanPane(panel, selRoom) {
             <button type="button" class="btn btn-sm" id="btn-fp-redo" ${redoCount === 0 ? "disabled" : ""} title="Redo edit (Ctrl+Shift+Z)">
               ↪ Redo
             </button>
+            <button type="button" class="btn btn-sm" id="btn-fp-preset-library" data-tip="Add, edit, clone, or import/export custom hardware specs for any camera, PIR, mmWave, contact, or BLE proxy brand." title="Manage custom hardware model presets">
+              📦 Hardware Specs
+            </button>
             <button type="button" class="btn btn-sm" id="btn-fp-reset-rooms" data-tip="Restores default wall shapes on this floor without moving your cameras or sensors." title="Restore exact default room boxes on this floor without moving your cameras or sensors">
               ↺ Reset Floor Rooms
             </button>
@@ -107,7 +110,7 @@ export function renderFloorplanPane(panel, selRoom) {
             </div>
             <span id="fp-save-state" class="fp-save-badge ${panel._fpDirty ? "dirty" : "saved"}">${panel._fpDirty ? "Unsaved" : "Saved ✓"}</span>
             <button type="button" class="btn btn-sm ${panel._fpDirty ? "btn-primary" : ""}" id="btn-fp-save-top" data-tip="Save all sensor, proxy, camera, and room positions immediately (edits also auto-save).">💾 Save Floorplan</button>
-        ${renderFloorplanInspector(panel, { selRoom, bundle, ctx, floors, activeFloor, fRooms, fConns, fCams, fSensors, fProxies, selSensor, selCam, selBox, layers, layerOn, selBoxName, selCamId, selBoxEntryways, doorSensorsList, pirSensorsList, liveEstimates, ambiguities })}
+        ${renderFloorplanInspector(panel, { selRoom, bundle, ctx, floors, activeFloor, fRooms, fConns, fCams, fSensors, fProxies, selSensor, selCam, selBox, layers, layerOn, selBoxName, selCamId, selBoxEntryways, doorSensorsList, pirSensorsList, liveEstimates, ambiguities, svgInner, hudHtml, overlapCounts, totalOverlapPairs, subZoneCount, blindRoomCount })}
       </div>
     `;
 }
