@@ -71,8 +71,8 @@ def test_ble_scanner_hub_skips_disabled_proxies_and_applies_rssi_offset() -> Non
         scanners_override=scanners,
         now_mono_override=now_mono,
     )
-    assert phone_mac in trackers
-    meas = ranges[phone_mac]
+    assert trackers == ["ble_aabbccddeeff"]
+    meas = ranges["ble_aabbccddeeff"]
     assert len(meas) == 1
     assert meas[0].proxy_id == "kitchen_bt_proxy"
     # With rssi_offset=+2.0 on -65.0 (adj -63.0 vs ref -55.0, n=3.0): 10^(8/30) m * 3.28084 ft/m ~= 6.06 ft
