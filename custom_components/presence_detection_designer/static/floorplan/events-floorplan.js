@@ -185,6 +185,56 @@ export function bindFloorplanEvents(panel, root) {
     panel._selectedDeviceType = "sensor";
     panel.render();
   });
+  root.querySelector("#fp-quick-ble-select")?.addEventListener("change", (e) => {
+    panel._selectedBleProxyId = e.target.value;
+    panel._selectedDeviceType = "ble";
+    panel.render();
+  });
+  root.querySelectorAll(".fp-ble-row").forEach((row) => {
+    row.addEventListener("click", () => {
+      const pid = row.getAttribute("data-ble-proxy-id");
+      if (!pid) return;
+      panel._selectedBleProxyId = pid;
+      panel._selectedDeviceType = "ble";
+      panel.render();
+    });
+  });
+  root.querySelectorAll(".fp-ble-enabled-toggle").forEach((el) => {
+    el.addEventListener("change", () => {
+      const bp = (panel._floorplan?.ble_proxies || []).find((p) => p.id === panel._selectedBleProxyId);
+      if (!bp) return;
+      panel._pushFpUndo();
+      bp.enabled = Boolean(el.checked);
+      panel._compiledTopology = panel._compileFloorplanClient(panel._floorplan);
+      panel._debounceSaveFloorplan();
+      panel.render();
+    });
+  });
+  root.querySelectorAll(".fp-ble-field").forEach((el) => {
+    el.addEventListener("change", () => {
+      const key = el.getAttribute("data-key");
+      const bp = (panel._floorplan?.ble_proxies || []).find((p) => p.id === panel._selectedBleProxyId);
+      if (!bp || !key) return;
+      panel._pushFpUndo();
+      if (["rssi_offset", "ref_power", "attenuation"].includes(key)) {
+        const raw = String(el.value ?? "").trim();
+        if (raw === "") {
+          delete bp[key];
+        } else {
+          const num = Number(raw);
+          if (Number.isNaN(num)) return;
+          bp[key] = num;
+        }
+      } else {
+        const strVal = String(el.value ?? "").trim();
+        if (strVal === "") delete bp[key];
+        else bp[key] = strVal;
+      }
+      panel._compiledTopology = panel._compileFloorplanClient(panel._floorplan);
+      panel._debounceSaveFloorplan();
+      panel.render();
+    });
+  });
   root.querySelectorAll(".fp-sensor-field").forEach((el) => {
     el.addEventListener("change", () => {
       const key = el.getAttribute("data-key");

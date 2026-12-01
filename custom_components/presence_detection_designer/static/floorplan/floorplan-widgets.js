@@ -335,15 +335,26 @@ export function renderQuickAdjustBar(panel, ctx) {
   }
 
   if (dtype === "ble" && selBleProxy) {
+    const bpEnabled = selBleProxy.enabled !== false;
     return `
       <div class="fp-quick-bar" id="fp-quick-bar">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span style="font-size:12.5px;font-weight:700;color:#0d9488;">📶 ${panel._escape(selBleProxy.name || selBleProxy.id)}</span>
+          <span style="font-size:12.5px;font-weight:700;color:${bpEnabled ? "#0d9488" : "var(--ha-muted)"};">📶 ${panel._escape(selBleProxy.name || selBleProxy.id)}</span>
+          <select class="select" id="fp-quick-ble-select" style="width:auto;padding:3px 8px;font-size:12px;">
+            ${ctx.fProxies.map((p) => `<option value="${panel._escape(p.id)}" ${p.id === selBleProxy.id ? "selected" : ""}>${panel._escape(p.name || p.id)}</option>`).join("")}
+          </select>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;user-select:none;">
+            <input type="checkbox" class="fp-ble-enabled-toggle" ${bpEnabled ? "checked" : ""} />
+            <span>Enabled</span>
+          </label>
         </div>
         <div class="fp-quick-fields">
           <div class="fp-quick-field"><small>X</small><input type="number" class="input fp-quick-input" data-kind="ble" data-key="x" value="${Math.round(selBleProxy.x || 0)}" /></div>
           <div class="fp-quick-field"><small>Y</small><input type="number" class="input fp-quick-input" data-kind="ble" data-key="y" value="${Math.round(selBleProxy.y || 0)}" /></div>
           <div class="fp-quick-field"><small>Radius</small><input type="number" class="input fp-quick-input" data-kind="ble" data-key="radius_px" value="${Math.round(selBleProxy.radius_px || 200)}" ${panel._isSpecLocked(selBleProxy) ? 'disabled title="Locked to hardware preset spec"' : ""} /></div>
+          <div class="fp-quick-field"><small>RSSI Offset (dB)</small><input type="number" step="0.5" min="-30" max="30" class="input fp-ble-field" data-key="rssi_offset" value="${selBleProxy.rssi_offset ?? ""}" placeholder="0" style="width:64px;" /></div>
+          <div class="fp-quick-field"><small>Ref Pwr</small><input type="number" step="0.5" min="-100" max="-20" class="input fp-ble-field" data-key="ref_power" value="${selBleProxy.ref_power ?? ""}" placeholder="-55" style="width:60px;" /></div>
+          <div class="fp-quick-field"><small>Atten (n)</small><input type="number" step="0.1" min="1" max="6" class="input fp-ble-field" data-key="attenuation" value="${selBleProxy.attenuation ?? ""}" placeholder="3.0" style="width:54px;" /></div>
         </div>
       </div>
     `;
