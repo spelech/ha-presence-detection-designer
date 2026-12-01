@@ -93,6 +93,9 @@ def _extract_spatial_and_causal_attrs(coordinator: Any, is_present: bool) -> dic
             "llm_ambiguity_active": hmm_snap.llm_ambiguity_active,
             "ambiguity_dwell_sec": hmm_snap.ambiguity_dwell_sec,
             "hmm_active_drivers": list(hmm_snap.active_drivers),
+            "num_doorways": hmm_snap.num_doorways,
+            "is_dead_end": hmm_snap.is_dead_end,
+            "has_high_value_sensor": hmm_snap.has_high_value_sensor,
         }
 
     return {
