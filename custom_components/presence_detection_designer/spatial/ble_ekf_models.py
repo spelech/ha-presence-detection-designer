@@ -19,11 +19,14 @@ class KalmanConfig:
     process_accel_ft_s2: float = 1.5
     velocity_tau_sec: float = 2.5
     max_speed_ft_s: float = 10.0
+    # Speed ceiling (ft/s) for unassociated centroid-only (BLE-absent) camera/PIR snaps
+    centroid_snap_max_speed_ft_s: float = 4.5
     # BLE heteroscedastic range noise: sigma_ft = base + slope * dist_ft + age_slope * age_sec
     ble_sigma_base_ft: float = 2.2
     ble_sigma_dist_slope: float = 0.16
     ble_sigma_age_slope: float = 0.35
-    max_ble_age_sec: float = 15.0
+    # 75s accommodates Android/iOS screen-off BLE RPA throttling (~30-60s) while ble_sigma_age_slope widens R
+    max_ble_age_sec: float = 75.0
     max_ble_range_ft: float = 45.0
     # Mahalanobis chi-squared gate (1-DOF): 6.63 == 99% confidence (2.58 sigma)
     chi2_gate_1dof: float = 6.63
