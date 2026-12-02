@@ -62,6 +62,18 @@ class BLEKalmanTracker:
         self.last_ts = now_ts
         self.initialized = True
 
+    def _clamp_velocity(self, max_speed_ft_s: float | None = None) -> None:
+        """Clamp state velocity magnitude to a physical speed ceiling."""
+        limit_ft_s = (
+            self.cfg.max_speed_ft_s if max_speed_ft_s is None else max(0.0, float(max_speed_ft_s))
+        )
+        max_v = limit_ft_s * self.cfg.px_per_foot
+        spd = math.hypot(self.x[2], self.x[3])
+        if spd > max_v and spd > 1e-6:
+            scale = max_v / spd
+            self.x[2] *= scale
+            self.x[3] *= scale
+
     def predict(self, now_ts: float) -> None:
         """Propagate state and covariance forward with damped constant-velocity dynamics."""
         if not self.initialized:
@@ -88,13 +100,8 @@ class BLEKalmanTracker:
         ny = self.x[1] + dt * self.x[3]
         nvx = gamma * self.x[2]
         nvy = gamma * self.x[3]
-        max_v = self.cfg.max_speed_ft_s * self.cfg.px_per_foot
-        spd = math.hypot(nvx, nvy)
-        if spd > max_v and spd > 1e-6:
-            scale = max_v / spd
-            nvx *= scale
-            nvy *= scale
         self.x = [nx, ny, nvx, nvy]
+        self._clamp_velocity()
 
         # Discrete white-noise acceleration process covariance Q(dt)
         sa = self.cfg.process_accel_ft_s2 * self.cfg.px_per_foot
@@ -205,6 +212,7 @@ class BLEKalmanTracker:
         k_gain = [ph[i] / s_var for i in range(4)]
         for i in range(4):
             self.x[i] += k_gain[i] * innovation
+        self._clamp_velocity()
 
         # Joseph form: P = (I - K H) P (I - K H)^T + K R K^T
         ikh = [
@@ -308,10 +316,10 @@ class BLEKalmanTracker:
         self.predict(now_ts)
         scale = self.cfg.px_per_foot
         r_var = (max(self.cfg.min_sigma_ft, sigma_ft) * scale) ** 2
+        dx = float(x_px) - self.x[0]
+        dy = float(y_px) - self.x[1]
+        dist_ft = math.hypot(dx, dy) / scale
         if gate:
-            dx = float(x_px) - self.x[0]
-            dy = float(y_px) - self.x[1]
-            dist_ft = math.hypot(dx, dy) / scale
             if dist_ft > self.cfg.assoc_max_dist_ft:
                 return False
             # 2-DOF Mahalanobis check using marginal variances
@@ -320,9 +328,17 @@ class BLEKalmanTracker:
             d2 = (dx * dx) / sx2 + (dy * dy) / sy2
             if d2 > self.cfg.assoc_chi2_2dof:
                 return False
+        elif dist_ft > self.cfg.assoc_max_dist_ft:
+            # Discrete cross-room centroid teleport during a BLE gap: snap cleanly with zero
+            # velocity rather than injecting an artificial cross-covariance velocity impulse.
+            self._init_from_xy(x_px, y_px, floor, sigma_ft=sigma_ft, now_ts=now_ts)
+            return True
 
         self._scalar_ekf_update([1.0, 0.0, 0.0, 0.0], float(x_px) - self.x[0], r_var, gate=False)
         self._scalar_ekf_update([0.0, 1.0, 0.0, 0.0], float(y_px) - self.x[1], r_var, gate=False)
+        if not gate and self.last_active_proxies == 0:
+            # Centroid-only snaps when BLE is absent should not invent sprinting velocity
+            self._clamp_velocity(self.cfg.centroid_snap_max_speed_ft_s)
         return True
 
     def update_position_gated(
