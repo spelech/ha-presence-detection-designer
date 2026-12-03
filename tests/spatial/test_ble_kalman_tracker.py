@@ -296,3 +296,71 @@ def test_ekf_floor_stability_v2_no_area_hint_double_count_and_camera_hold():
             area_floor_hint="main",
         )
     assert mgr.get_tracker(tid).floor == "main"
+
+
+def test_ekf_retains_screen_off_ble_up_to_75s_and_expires_older():
+    """Screen-off BLE RPA packets (30-65s old) stay active with widened sigma; >75s expire."""
+    ekf = BLEKalmanTracker()
+    assert ekf.cfg.max_ble_age_sec == 75.0
+
+    # Fresh packet establishes lock
+    ekf.update_ble_ranges(
+        [
+            BLERangeMeasurement("p1", "main", 200.0, 200.0, 4.0, age_sec=1.0),
+            BLERangeMeasurement("p2", "main", 400.0, 200.0, 12.0, age_sec=2.0),
+        ],
+        now_ts=1.0,
+    )
+    assert ekf.get_estimate().active_proxy_count == 2
+
+    # 63s-old screen-off packet remains valid (keeps multi-occupant gating & floor lock active)
+    ekf.update_ble_ranges(
+        [
+            BLERangeMeasurement("p1", "main", 200.0, 200.0, 4.0, age_sec=63.0),
+        ],
+        now_ts=64.0,
+    )
+    est_aged = ekf.get_estimate()
+    assert est_aged.active_proxy_count == 1
+    assert est_aged.floor == "main"
+
+    # Past 75s ceiling expires cleanly
+    ekf.update_ble_ranges(
+        [
+            BLERangeMeasurement("p1", "main", 200.0, 200.0, 4.0, age_sec=76.0),
+        ],
+        now_ts=77.0,
+    )
+    assert ekf.get_estimate().active_proxy_count == 0
+
+
+def test_ekf_unassociated_far_centroid_snap_zeroes_velocity():
+    """Cross-room centroid snap during a BLE gap resets cleanly without a velocity spike."""
+    ekf = BLEKalmanTracker()
+    # Initialize in Living Room with no active BLE proxies
+    ekf.update_position(200.0, 400.0, sigma_ft=6.0, floor="main", now_ts=1.0, gate=False)
+    # Propagate forward so position-velocity cross-covariance P_xv grows
+    ekf.predict(now_ts=4.0)
+
+    # Unassociated PIR/camera centroid snap 32 ft away (> assoc_max_dist_ft=16 ft)
+    ekf.update_position(600.0, 400.0, sigma_ft=2.5, floor="main", now_ts=5.0, gate=False)
+    est = ekf.get_estimate()
+    assert abs(est.x_px - 600.0) < 1.0
+    assert abs(est.y_px - 400.0) < 1.0
+    assert est.speed_ft_s == 0.0
+
+
+def test_ekf_centroid_only_update_clamps_velocity_and_never_exceeds_max_speed():
+    """Moderate BLE-absent centroid snaps stay <= centroid_snap_max_speed_ft_s; all updates <= max_speed_ft_s."""
+    cfg = KalmanConfig()
+    ekf = BLEKalmanTracker(cfg)
+    ekf.update_position(200.0, 200.0, sigma_ft=6.0, floor="main", now_ts=1.0, gate=False)
+    # Build cross-covariance over 3s, then snap 14 ft away (within assoc_max_dist_ft) with BLE absent
+    ekf.update_position(375.0, 200.0, sigma_ft=2.0, floor="main", now_ts=4.0, gate=False)
+    est = ekf.get_estimate()
+    assert est.speed_ft_s <= cfg.centroid_snap_max_speed_ft_s + 1e-6
+
+    # Even with active BLE and a tight gated camera snap, scalar update never exceeds max_speed_ft_s
+    ekf.last_active_proxies = 2
+    ekf.update_position(520.0, 200.0, sigma_ft=1.0, floor="main", now_ts=5.0, gate=True)
+    assert ekf.get_estimate().speed_ft_s <= cfg.max_speed_ft_s + 1e-6
