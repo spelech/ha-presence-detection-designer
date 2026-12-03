@@ -409,6 +409,8 @@ class HouseTopologyModel:
         }
 
         # Determine whether each room has a high-value interior camera sensor
+        # (a dedicated camera inside the room, or >=60% open-plan camera coverage
+        # rather than merely an adjacent room's doorway view)
         self.room_has_high_value_sensor: dict[str, bool] = {}
         for r in self.tracked_rooms:
             if self.room_has_dedicated_camera.get(r, False):
@@ -416,7 +418,7 @@ class HouseTopologyModel:
             elif r in self.room_coverage:
                 cov = float(self.room_coverage[r].get("max_coverage_pct", 0.0))
                 self.room_has_high_value_sensor[r] = (
-                    bool(self.room_camera_subzones[r]) and cov >= 25.0
+                    bool(self.room_camera_subzones[r]) and cov >= 60.0
                 )
             else:
                 self.room_has_high_value_sensor[r] = bool(self.room_camera_subzones[r])

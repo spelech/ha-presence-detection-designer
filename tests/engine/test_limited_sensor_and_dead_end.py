@@ -292,3 +292,68 @@ def test_garage_cover_boundary_opening_and_obstruction_trigger_entry() -> None:
     ts, snaps = _step_seconds(engine, states, ts, 1)
     assert snaps["Garage"].is_occupied is True
     assert "door:cover.garage_door" in snaps["Garage"].active_drivers
+
+
+def test_doorway_only_camera_bathroom_enters_on_corroborated_pir() -> None:
+    floorplan = {
+        "rooms": [
+            {"name": "Master Bedroom", "floor": "upstairs"},
+            {"name": "Master Bathroom", "floor": "upstairs"},
+        ],
+        "connections": [
+            {"from_room": "Master Bedroom", "to_room": "Master Bathroom"},
+        ],
+        "cameras": [
+            {
+                "id": "master_bedroom",
+                "host_room": "Master Bedroom",
+                "floor": "upstairs",
+                "sub_zones": [
+                    {
+                        "entity_id": "binary_sensor.master_bathroom_person_occupancy",
+                        "room": "Master Bathroom",
+                    }
+                ],
+            }
+        ],
+        "sensors": [
+            {
+                "entity_id": "binary_sensor.master_bathroom_motion_occupancy",
+                "host_room": "Master Bathroom",
+                "floor": "upstairs",
+                "sensor_type": "pir_motion",
+            }
+        ],
+    }
+    topo = HouseTopologyModel(floorplan, {})
+    topo.room_coverage["Master Bathroom"] = {"max_coverage_pct": 46.0}
+    topo_checked = HouseTopologyModel(floorplan, {})
+    assert topo_checked.room_has_dedicated_camera["Master Bathroom"] is False
+
+    # Recompute high-value status with realistic 46% doorway coverage
+    topo.room_has_high_value_sensor["Master Bathroom"] = topo.room_has_dedicated_camera[
+        "Master Bathroom"
+    ] or (
+        bool(topo.room_camera_subzones["Master Bathroom"])
+        and topo.room_coverage["Master Bathroom"]["max_coverage_pct"] >= 60.0
+    )
+    assert topo.room_has_high_value_sensor["Master Bathroom"] is False
+
+    engine = HouseHMMEngine(topology=topo)
+    engine.occupied["Master Bedroom"] = True
+    engine.log_odds["Master Bedroom"] = 3.5
+    engine.log_odds["Master Bathroom"] = -4.8
+
+    states = {
+        "binary_sensor.master_bathroom_person_occupancy": "off",
+        "binary_sensor.master_bathroom_motion_occupancy": "off",
+    }
+    ts = 4000.0
+    ts, _ = _step_seconds(engine, states, ts, 2)
+
+    # Doorway camera stays off in dark; corroborated bathroom PIR enters immediately
+    states["binary_sensor.master_bathroom_motion_occupancy"] = "on"
+    ts, snaps = _step_seconds(engine, states, ts, 1)
+    assert snaps["Master Bathroom"].is_occupied is True
+    assert snaps["Master Bathroom"].has_high_value_sensor is False
+    assert snaps["Master Bathroom"].probability >= 0.614
