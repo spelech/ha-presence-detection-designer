@@ -209,6 +209,7 @@ def test_manual_off_in_vacant_room_and_automation_group_echo_do_not_suppress():
     from custom_components.presence_detection_designer.engine.causal_context import (
         RoomActuationTracker,
     )
+
     tracker = RoomActuationTracker()
 
     # 1. Manual/physical off while room is ALREADY vacant -> must stay 'auto' (not suppressed)

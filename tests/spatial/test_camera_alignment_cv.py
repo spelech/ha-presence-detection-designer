@@ -145,7 +145,9 @@ def test_match_openings_to_floorplan_and_recommendation():
     assert 0 <= rec_heading < 360
 
     # Empty openings leaves heading unchanged
-    matched_empty, unchanged_heading = match_openings_to_floorplan([], cam_dict, room_box, entryways)
+    matched_empty, unchanged_heading = match_openings_to_floorplan(
+        [], cam_dict, room_box, entryways
+    )
     assert matched_empty == []
     assert unchanged_heading == cam_dict["heading_deg"]
 

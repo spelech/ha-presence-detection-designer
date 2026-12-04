@@ -450,7 +450,7 @@ async def test_config_translator_heuristic_and_json_extraction(mock_hass):
     )
 
     assert _extract_json_dict("no json here") is None
-    assert _extract_json_dict("```json\n{\"room_name\": \"Den\"}\n```") == {"room_name": "Den"}
+    assert _extract_json_dict('```json\n{"room_name": "Den"}\n```') == {"room_name": "Den"}
 
     heur = _heuristic_config_from_entities(
         "Den",

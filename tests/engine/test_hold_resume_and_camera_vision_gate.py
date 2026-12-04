@@ -116,8 +116,18 @@ def test_camera_verification_rejected_cooldown_boundaries() -> None:
     assert DEFAULT_CAM_REJECT_COOLDOWN_SEC == 180.0
 
     # No rejection set (0.0 or None) -> False
-    assert is_camera_verification_rejected(SimpleNamespace(_cam_verify_rejected_until=0.0), now_ts=100.0) is False
-    assert is_camera_verification_rejected(SimpleNamespace(_cam_verify_rejected_until=None), now_ts=100.0) is False
+    assert (
+        is_camera_verification_rejected(
+            SimpleNamespace(_cam_verify_rejected_until=0.0), now_ts=100.0
+        )
+        is False
+    )
+    assert (
+        is_camera_verification_rejected(
+            SimpleNamespace(_cam_verify_rejected_until=None), now_ts=100.0
+        )
+        is False
+    )
     assert is_camera_verification_rejected(SimpleNamespace(), now_ts=100.0) is False
 
     coord = SimpleNamespace(_cam_verify_rejected_until=280.0)

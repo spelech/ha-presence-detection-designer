@@ -51,7 +51,11 @@ def test_bayesian_never_starts_occupancy_from_vacant() -> None:
 def test_bayesian_holds_when_occupied_and_respects_threshold_and_timeout_boundaries() -> None:
     """@requirement BAYES-01: Once occupied, bayesian_occupied holds until below threshold or max_hold_timeout."""
     sm = RoomPresenceStateMachine(
-        name="Office", inactivity_timeout=20, max_hold_timeout=120, bayesian_threshold=0.70, llm_enabled=False
+        name="Office",
+        inactivity_timeout=20,
+        max_hold_timeout=120,
+        bayesian_threshold=0.70,
+        llm_enabled=False,
     )
     # Direct trigger enters occupied_confirmed
     sm.apply_evidence(

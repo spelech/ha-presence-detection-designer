@@ -92,7 +92,9 @@ def test_evaluate_condition_numeric_and_in():
 def test_evaluate_all_boundaries():
     """@requirement CAUSAL-02: evaluate_all handles empty lists, missing entity_id, and None states safely."""
     assert evaluate_all([], lambda _: None) == (False, [])
-    assert evaluate_all([{"operator": ConditionOperator.EQUALS, "state": "on"}], lambda _: None) == (
+    assert evaluate_all(
+        [{"operator": ConditionOperator.EQUALS, "state": "on"}], lambda _: None
+    ) == (
         False,
         [],
     )

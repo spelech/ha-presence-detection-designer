@@ -314,11 +314,31 @@ def test_garage_cover_boundary_opening_and_obstruction_trigger_entry() -> None:
 def test_doorway_only_camera_bathroom_enters_on_corroborated_pir() -> None:
     floorplan = {
         "rooms": [
-            {"name": "Master Bedroom", "floor": "upstairs", "x": 0, "y": 0, "width": 400, "height": 400},
-            {"name": "Master Bathroom", "floor": "upstairs", "x": 400, "y": 0, "width": 300, "height": 300},
+            {
+                "name": "Master Bedroom",
+                "floor": "upstairs",
+                "x": 0,
+                "y": 0,
+                "width": 400,
+                "height": 400,
+            },
+            {
+                "name": "Master Bathroom",
+                "floor": "upstairs",
+                "x": 400,
+                "y": 0,
+                "width": 300,
+                "height": 300,
+            },
         ],
         "connections": [
-            {"from_room": "Master Bedroom", "to_room": "Master Bathroom", "wall": "east", "offset": 100, "width": 60},
+            {
+                "from_room": "Master Bedroom",
+                "to_room": "Master Bathroom",
+                "wall": "east",
+                "offset": 100,
+                "width": 60,
+            },
         ],
         "cameras": [
             {

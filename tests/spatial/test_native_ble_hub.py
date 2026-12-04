@@ -207,6 +207,7 @@ def test_native_ble_hub_auto_discovers_private_ble_and_feeds_ekf(monkeypatch):
 def test_legacy_bermuda_ble_tracker_migrates_seamlessly_to_private_ble_device(monkeypatch):
     """Existing `.storage` ble_trackers=['sensor.resident_a_phone_ble_area'] resolves via friendly name."""
     import base64
+
     irk_bytes = bytes.fromhex("00112233445566778899aabbccddeeff")
     irk_b64 = base64.b64encode(irk_bytes).decode("ascii")
     rpa_phone = "52:aa:bb:cc:dd:ee"

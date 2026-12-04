@@ -179,6 +179,7 @@ def test_ekf_stationary_hold_prevents_sleeping_bedroom_clear_and_releases_on_oth
         HouseHMMEngine,
         HouseTopologyModel,
     )
+
     fp = load_golden_floorplan()
     room_cfgs = {r["room_name"]: r for r in HOUSE_ROOM_CONFIGS}
     topology = HouseTopologyModel(fp, room_cfgs)
