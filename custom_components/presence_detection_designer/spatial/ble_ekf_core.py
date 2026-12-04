@@ -37,11 +37,13 @@ class BLEKalmanTracker:
         self._floor_scores: dict[str, float] = {}
         self.last_active_proxies: int = 0
         self.last_rejected_outliers: int = 0
+        self.last_ble_ts: float | None = None
 
     def reset(self) -> None:
         """Reset filter to uninitialized state."""
         self.initialized = False
         self.last_ts = None
+        self.last_ble_ts = None
         self._floor_scores.clear()
         self.last_active_proxies = 0
         self.last_rejected_outliers = 0
@@ -248,7 +250,16 @@ class BLEKalmanTracker:
         self.last_active_proxies = len(on_floor)
         self.last_rejected_outliers = 0
         if not on_floor:
+            if self.initialized:
+                self.predict(now_ts)
+                if (
+                    self.last_ble_ts is not None
+                    and (float(now_ts) - self.last_ble_ts) > self.cfg.max_unseen_ble_sec
+                ):
+                    self.reset()
             return
+
+        self.last_ble_ts = float(now_ts)
 
         if not self.initialized:
             # Cold-start: inverse-distance-squared weighted centroid of closest proxies on floor

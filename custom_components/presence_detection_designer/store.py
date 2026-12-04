@@ -46,6 +46,7 @@ from .spatial.floorplan_presets import (
     merge_device_presets,
     normalize_device_preset,
 )
+from .spatial.resident_presence import ResidentPresenceResolver
 from .spatial.spatial_topology import get_default_floorplan
 from .store_defaults import (
     DEFAULT_GLOBAL_SETTINGS,
@@ -74,6 +75,7 @@ class PDDStore:
         self._loaded: bool = False
         self.ekf_manager: HouseEKFManager = HouseEKFManager()
         self.ble_hub: NativeBLEScannerHub = NativeBLEScannerHub()
+        self.resident_resolver: ResidentPresenceResolver = ResidentPresenceResolver()
         self.hmm_engine: HouseHMMEngine | None = None
         self._hmm_sig: Any = None
         self._ble_ranges_provider: Any = None
@@ -376,6 +378,7 @@ class PDDStore:
             "designer_ui_enabled",
             "negative_space_enabled",
             "guest_mode_enabled",
+            "auto_guest_mode_enabled",
             "ble_decider_enabled",
             "ekf_floor_stability_v2",
             "pir_validation_enabled",
@@ -431,6 +434,16 @@ class PDDStore:
                 gs["ble_trackers"] = [x.strip() for x in raw_ble.split(",") if x.strip()]
             elif isinstance(raw_ble, list):
                 gs["ble_trackers"] = [str(x).strip() for x in raw_ble if str(x).strip()]
+
+        if "resident_persons" in updates and updates["resident_persons"] is not None:
+            raw_res = updates["resident_persons"]
+            if isinstance(raw_res, str):
+                gs["resident_persons"] = [x.strip() for x in raw_res.split(",") if x.strip()]
+            elif isinstance(raw_res, list):
+                gs["resident_persons"] = [str(x).strip() for x in raw_res if str(x).strip()]
+
+        if "resident_profiles" in updates and isinstance(updates["resident_profiles"], dict):
+            gs["resident_profiles"] = copy.deepcopy(updates["resident_profiles"])
 
         await self.async_save()
         return copy.deepcopy(gs)

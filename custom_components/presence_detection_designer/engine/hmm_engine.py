@@ -422,12 +422,20 @@ class HouseHMMEngine:
                 for other in rooms
                 if other != r
             )
+            max_ekf_hold = float(
+                p.get(
+                    "max_ekf_sleep_hold_sec" if r in SLEEP_ROOMS else "max_ekf_hold_sec",
+                    28800.0 if r in SLEEP_ROOMS else 1800.0,
+                )
+            )
+            ekf_hold_within_ttl = (now_ts - self.last_human_phys_ts[r]) <= max_ekf_hold
             ekf_stationary_hold = (
                 self.occupied[r]
                 and r not in TRANSIT_ROOMS
                 and p_ekf_r >= 0.70
                 and ekf_conf >= 0.30
                 and not other_room_active
+                and ekf_hold_within_ttl
             )
             # Dead-end blind-spot hold: in a single-doorway bathroom (e.g. showering in
             # Master Bathroom where PIR/doorway camera cannot see behind the shower glass
@@ -494,12 +502,14 @@ class HouseHMMEngine:
 
             if ekf_init:
                 signed = (2.0 * p_ekf_r - 1.0) * ekf_conf
-                if signed < 0.0 and dead_end_hold:
+                if signed > 0.0 and not ekf_hold_within_ttl:
+                    signed = 0.0
+                elif signed < 0.0 and dead_end_hold:
                     signed = 0.0
                 elif signed < 0.0 and (cam_active_room[r] or sust):
                     signed *= 0.12
                 cur_l += ekf_gain * signed * dt
-                if p_ekf_r >= 0.35:
+                if p_ekf_r >= 0.35 and ekf_hold_within_ttl:
                     active_drivers[r].append(f"ekf:{round(p_ekf_r * 100)}%")
 
             cur_l = max(_L_MIN, min(_L_MAX, cur_l))

@@ -292,6 +292,7 @@ class NativeBLEScannerHub:
         device_overrides: dict[str, dict[str, Any]] | None = None,
         scanners_override: list[Any] | None = None,
         now_mono_override: float | None = None,
+        max_ble_age_sec: float = 75.0,
     ) -> tuple[list[str], dict[str, list[BLERangeMeasurement]]]:
         """Collect raw calibrated per-proxy ranges for all active trackers in a single pass."""
         active_trackers = self.sync_trackers(hass, tracker_specs)
@@ -385,6 +386,8 @@ class NativeBLEScannerHub:
                     rssi_offset=rssi_offset,
                 )
                 age_sec = max(0.0, now_mono - norm_adv.stamp_mono)
+                if age_sec > max_ble_age_sec:
+                    continue
                 ranges_by_tracker[tid].append(
                     BLERangeMeasurement(
                         proxy_id=pid,

@@ -97,6 +97,36 @@ def evaluate_coordinator_hmm(coord: Any, *, now_ts: float | None = None) -> Any:
 
     hmm = store.get_or_create_hmm_engine(fp, room_configs)
 
+    # Single-owner cross-domain resident/location resolution (PERSON-01..PERSON-03)
+    house_context = None
+    resident_resolver = getattr(store, "resident_resolver", None)
+    if resident_resolver is not None and callable(getattr(resident_resolver, "evaluate", None)):
+        occ_rooms = [
+            rname
+            for rname, c_obj in coordinators_by_room.items()
+            if getattr(getattr(c_obj, "state_machine", None), "is_present", False)
+        ]
+        cam_rooms = [
+            rname
+            for rname, c_obj in coordinators_by_room.items()
+            if getattr(getattr(c_obj, "state_machine", None), "is_present", False)
+            and any(
+                str(d).startswith("cam:")
+                for d in (
+                    getattr(getattr(c_obj, "last_hmm_snapshot", None), "active_drivers", ()) or ()
+                )
+            )
+        ]
+        house_context = resident_resolver.evaluate(
+            coord.hass,
+            gs,
+            now_ts=ts,
+            occupied_rooms=occ_rooms,
+            camera_confirmed_rooms=cam_rooms,
+            ble_hub=getattr(store, "ble_hub", None),
+        )
+        guest_mode_enabled = bool(house_context.effective_guest_mode)
+
     # Update house EKF tracks once per second bucket
     ekf_tracks: dict[str, dict[str, Any]] = {}
     if hasattr(store, "ekf_manager"):
@@ -118,6 +148,7 @@ def evaluate_coordinator_hmm(coord: Any, *, now_ts: float | None = None) -> Any:
                 ble_ranges_provider=getattr(store, "_ble_ranges_provider", None),
                 pir_spillover=hmm.topology.pir_spillover,
                 ekf_floor_stability_v2=ekf_floor_v2,
+                house_context=house_context,
             )
             store._hmm_last_ekf_sec = sec_bucket
             store._hmm_last_ekf_tracks = ekf_tracks
@@ -140,7 +171,12 @@ def evaluate_coordinator_hmm(coord: Any, *, now_ts: float | None = None) -> Any:
         cam_rejected_rooms=cam_rejected_rooms,
     )
 
-    frame_meta = {"ts": ts, "ekf_tracks": ekf_tracks, "inference_engine": "coupled_hmm"}
+    frame_meta = {
+        "ts": ts,
+        "ekf_tracks": ekf_tracks,
+        "inference_engine": "coupled_hmm",
+        "house_context": house_context.summary_dict() if house_context is not None else None,
+    }
     for rname, c_obj in coordinators_by_room.items():
         snap = snapshots.get(rname)
         if snap is None:

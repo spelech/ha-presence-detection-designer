@@ -183,6 +183,22 @@ class HouseHeadcountSensor(SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return whole-house occupancy mode and perimeter transition history."""
         st = self.tracker.state
+        hass = getattr(self.tracker, "hass", None)
+        domain_data = (getattr(hass, "data", None) or {}).get(DOMAIN, {}) if hass else {}
+        store = domain_data.get("_store") if isinstance(domain_data, dict) else None
+        from .spatial.resident_presence import HousePresenceContext
+
+        resolver = getattr(store, "resident_resolver", None) if store is not None else None
+        house_ctx = getattr(resolver, "last_context", None) if resolver is not None else None
+        ctx_attrs: dict[str, Any] = {}
+        if isinstance(house_ctx, HousePresenceContext):
+            ctx_attrs = {
+                "house_presence_mode": house_ctx.house_mode,
+                "auto_guest_active": house_ctx.auto_guest_active,
+                "any_resident_home": house_ctx.any_resident_home,
+                "all_residents_away": house_ctx.all_residents_away,
+                "residents": {k: v.to_dict() for k, v in house_ctx.residents.items()},
+            }
         return {
             "occupancy_mode": st.mode,
             "last_perimeter_door": st.last_event_door,
@@ -199,6 +215,7 @@ class HouseHeadcountSensor(SensorEntity):
                 }
                 for r in reversed(st.history[-5:])
             ],
+            **ctx_attrs,
         }
 
     async def async_added_to_hass(self) -> None:

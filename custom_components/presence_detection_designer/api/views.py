@@ -124,6 +124,16 @@ class PDDOverviewView(HomeAssistantView):
             guest_mode_enabled=guest_mode_enabled,
             ble_decider_enabled=ble_decider_enabled,
         )
+        house_context = None
+        resident_resolver = getattr(store, "resident_resolver", None)
+        if resident_resolver is not None and callable(getattr(resident_resolver, "evaluate", None)):
+            house_context = resident_resolver.evaluate(
+                hass,
+                store.global_settings,
+                now_ts=now_ts,
+                ble_hub=getattr(store, "ble_hub", None),
+            )
+            spatial_inference["house_context"] = house_context.summary_dict()
         if hasattr(store, "ekf_manager"):
             from ..spatial.ble_kalman_tracker import update_house_ekf_from_hass
 
@@ -136,6 +146,7 @@ class PDDOverviewView(HomeAssistantView):
                 list(store.global_settings.get("ble_trackers") or []),
                 ble_hub=getattr(store, "ble_hub", None),
                 ble_ranges_provider=getattr(store, "_ble_ranges_provider", None),
+                house_context=house_context,
             )
         store._last_spatial_frame = spatial_inference
 

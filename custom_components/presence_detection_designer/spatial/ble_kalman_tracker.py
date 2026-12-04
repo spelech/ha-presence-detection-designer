@@ -121,20 +121,22 @@ class HouseEKFManager:
                 allow_floor_jump_when_ble_absent=False,
             )
 
-        # Fuse camera sub-zones first (tight sigma), gated so other occupants never pull this track
+        # Fuse camera sub-zones first (tight sigma), gated so other occupants never pull this track.
+        # Never cold-start an uninitialized or expired BLE tracker from unattributed camera/PIR hits.
         fused_cam = False
-        for cfl, cx, cy in active_camera_hits or []:
-            if ekf.update_position_gated(
-                cx, cy, sigma_ft=self.cfg.camera_sigma_ft, floor=cfl, now_ts=now_ts
-            ):
-                fused_cam = True
+        if ekf.initialized:
+            for cfl, cx, cy in active_camera_hits or []:
+                if ekf.update_position_gated(
+                    cx, cy, sigma_ft=self.cfg.camera_sigma_ft, floor=cfl, now_ts=now_ts
+                ):
+                    fused_cam = True
 
-        # Fuse fast PIR centroids only when no camera snapped this tick (prevents double-pull)
-        if not fused_cam:
-            for pfl, px, py in active_pir_hits or []:
-                ekf.update_position_gated(
-                    px, py, sigma_ft=self.cfg.pir_sigma_ft, floor=pfl, now_ts=now_ts
-                )
+            # Fuse fast PIR centroids only when no camera snapped this tick (prevents double-pull)
+            if not fused_cam:
+                for pfl, px, py in active_pir_hits or []:
+                    ekf.update_position_gated(
+                        px, py, sigma_ft=self.cfg.pir_sigma_ft, floor=pfl, now_ts=now_ts
+                    )
 
         rooms_on_floor = [
             r
@@ -189,11 +191,21 @@ def update_house_ekf_from_hass(
     ble_ranges_provider: Any = None,
     pir_spillover: dict[str, dict[str, float]] | None = None,
     ekf_floor_stability_v2: bool | None = None,
+    house_context: Any = None,
 ) -> dict[str, dict[str, Any]]:
     """Update all tracked BLE EKF instances from native HA Bluetooth ranges + gated cameras/PIRs."""
     fp = floorplan if isinstance(floorplan, dict) else {}
     if not fp.get("rooms"):
         return {}
+
+    # PERSON-02: immediately reset any existing EKF tracks marked ineligible by ResidentPresenceResolver
+    if house_context is not None and callable(
+        getattr(house_context, "is_ble_tracker_eligible", None)
+    ):
+        for existing_eid, tr_obj in list(ekf_manager.trackers.items()):
+            eligible, _reason = house_context.is_ble_tracker_eligible(existing_eid)
+            if not eligible and tr_obj.initialized:
+                tr_obj.reset()
 
     hub = ble_hub if ble_hub is not None else getattr(ekf_manager, "_ble_hub", None)
     if hub is None:
@@ -206,7 +218,11 @@ def update_house_ekf_from_hass(
         active_trackers = [str(e).strip() for e in (tracker_entities or ()) if str(e).strip()]
     else:
         active_trackers, native_ranges_by_tracker = hub.collect_proxy_ranges(
-            hass, fp, now_ts, tracker_entities
+            hass,
+            fp,
+            now_ts,
+            tracker_entities,
+            max_ble_age_sec=ekf_manager.cfg.max_ble_age_sec,
         )
     if not active_trackers:
         return {}
@@ -297,6 +313,15 @@ def update_house_ekf_from_hass(
         eid_str = str(ble_eid).strip()
         if not eid_str:
             continue
+        if house_context is not None and callable(
+            getattr(house_context, "is_ble_tracker_eligible", None)
+        ):
+            eligible, _reason = house_context.is_ble_tracker_eligible(eid_str)
+            if not eligible:
+                tr_obj = ekf_manager.get_tracker(eid_str)
+                if tr_obj.initialized:
+                    tr_obj.reset()
+                continue
         if callable(ble_ranges_provider):
             ranges = list(ble_ranges_provider(eid_str, fp, now_ts) or [])
         else:

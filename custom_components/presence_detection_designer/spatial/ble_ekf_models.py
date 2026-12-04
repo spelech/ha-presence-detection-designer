@@ -28,6 +28,8 @@ class KalmanConfig:
     # 75s accommodates Android/iOS screen-off BLE RPA throttling (~30-60s) while ble_sigma_age_slope widens R
     max_ble_age_sec: float = 75.0
     max_ble_range_ft: float = 45.0
+    # Bounded liveness (GUARD-01): auto-reset EKF track after this many seconds with 0 live BLE proxies
+    max_unseen_ble_sec: float = 300.0
     # Mahalanobis chi-squared gate (1-DOF): 6.63 == 99% confidence (2.58 sigma)
     chi2_gate_1dof: float = 6.63
     # Floor transition hysteresis: competing floor must beat incumbent by this log-likelihood margin

@@ -50,6 +50,9 @@ def _extract_spatial_and_causal_attrs(coordinator: Any, is_present: bool) -> dic
     manual_intent = str(tracker_attrs.get("manual_intent", "auto"))
 
     raw_frame = getattr(coordinator, "_last_spatial_frame", None)
+    house_ctx = raw_frame.get("house_context") if isinstance(raw_frame, dict) else None
+    if isinstance(house_ctx, dict) and "effective_guest_mode" in house_ctx:
+        guest_mode_enabled = bool(house_ctx.get("effective_guest_mode"))
     ekf_tracks = raw_frame.get("ekf_tracks") if isinstance(raw_frame, dict) else None
     ekf_room_prob: float | None = None
     ekf_summary: dict[str, Any] | None = None
@@ -112,6 +115,12 @@ def _extract_spatial_and_causal_attrs(coordinator: Any, is_present: bool) -> dic
         "ekf_room_probability_pct": ekf_room_prob,
         "ekf_track": ekf_summary,
         "guest_mode_enabled": guest_mode_enabled,
+        "auto_guest_active": bool(house_ctx.get("auto_guest_active", False))
+        if isinstance(house_ctx, dict)
+        else False,
+        "house_presence_mode": house_ctx.get("house_mode")
+        if isinstance(house_ctx, dict)
+        else None,
         "manual_intent": manual_intent,
         "manual_off_suppressed": bool(
             tracker_attrs.get("manual_off_suppressed", manual_intent == "manual_off_suppressed")
