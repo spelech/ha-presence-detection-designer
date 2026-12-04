@@ -12,11 +12,18 @@ from .hmm_topology import (
     _L_MIN,
     _L_PRIOR,
     BATH_ROOMS,
+    CONFIDENCE_AMBIGUOUS_LOW,
+    CONFIDENCE_HIGH,
+    CONFIDENCE_LOW,
     DEFAULT_HMM_PARAMS,
+    EKF_CONFIRMED_THRESHOLD,
+    EKF_LOCKED_THRESHOLD,
+    EKF_WEAK_THRESHOLD,
     EXTERIOR_ENTRY_ROOMS,
     OPEN_PLAN_MAIN_ROOMS,
     SLEEP_ROOMS,
     TRANSIT_ROOMS,
+    EdgeVisionBinding,
     HouseTopologyModel,
     PIRBinding,
     RoomBeliefSnapshot,
@@ -35,6 +42,7 @@ __all__ = [
     "OPEN_PLAN_MAIN_ROOMS",
     "SLEEP_ROOMS",
     "TRANSIT_ROOMS",
+    "EdgeVisionBinding",
     "HouseHMMEngine",
     "HouseTopologyModel",
     "PIRBinding",
@@ -57,6 +65,8 @@ class HouseHMMEngine:
     cam_active_ever: dict[str, bool] = field(init=False)
     last_fresh_trigger_ts: dict[str, float] = field(init=False)
     ambiguity_dwell_sec: dict[str, float] = field(init=False)
+    entry_confirmed: dict[str, bool] = field(init=False)
+    fast_correction_clear: dict[str, bool] = field(init=False)
 
     _prev_states: dict[str, str] = field(default_factory=dict, init=False)
     _last_rise_ts: dict[str, float] = field(default_factory=dict, init=False)
@@ -79,6 +89,8 @@ class HouseHMMEngine:
         self.cam_active_ever = {r: False for r in rooms}
         self.last_fresh_trigger_ts = {r: -1e9 for r in rooms}
         self.ambiguity_dwell_sec = {r: 0.0 for r in rooms}
+        self.entry_confirmed = {r: False for r in rooms}
+        self.fast_correction_clear = {r: False for r in rooms}
 
     def get_snapshot(self, room_name: str) -> RoomBeliefSnapshot | None:
         """Return latest belief snapshot for a room."""
@@ -136,6 +148,7 @@ class HouseHMMEngine:
         ekf_tracks: dict[str, dict[str, Any]] | None = None,
         guest_mode_enabled: bool = False,
         cam_rejected_rooms: set[str] | None = None,
+        auto_latched_entities: dict[str, set[str]] | None = None,
     ) -> dict[str, RoomBeliefSnapshot]:
         """Advance house-wide HMM belief state and return updated per-room snapshots.
 
@@ -206,14 +219,20 @@ class HouseHMMEngine:
 
         fresh_human_room: dict[str, bool] = {r: False for r in rooms}
         cam_active_room: dict[str, bool] = {r: False for r in rooms}
+        edge_vision_active_room: dict[str, bool] = {r: False for r in rooms}
         sustained_room: dict[str, bool] = {r: False for r in rooms}
         bounded_sealed: dict[str, bool] = {r: False for r in rooms}
         active_drivers: dict[str, list[str]] = {r: [] for r in rooms}
 
+        auto_latched = auto_latched_entities or {}
         for r in rooms:
             sust = False
+            room_auto = auto_latched.get(r, ())
             for cond in topo.room_sustaining.get(r, ()):
                 eid = str(cond.get("entity_id", ""))
+                # HMM-04: Automation-latched actuators cannot sustain occupancy.
+                if eid and eid in room_auto:
+                    continue
                 op = str(cond.get("operator", "equals"))
                 target = str(cond.get("state", ""))
                 if _eval_condition(state_getter(eid), op, target, entity_id=eid):
@@ -240,7 +259,7 @@ class HouseHMMEngine:
                     active_drivers[r].append("bounded_seal")
             sustained_room[r] = sust
 
-        # 1) Camera sub-zone likelihoods (shade-conditioned, deduplicated per second bucket)
+        # 1) Tier-1 Camera sub-zone & Tier-2 Edge Vision (Tapo/ONVIF) likelihoods
         for r in rooms:
             if r in rejected:
                 continue
@@ -250,7 +269,7 @@ class HouseHMMEngine:
                 self._rise_age(deid, now_ts) <= 15.0 for deid in topo.room_door_contacts[r]
             )
             p_ekf_r, _ = ekf_probs[r]
-            has_corrob = has_pir_on or has_door_recent or p_ekf_r >= 0.35
+            has_corrob = has_pir_on or has_door_recent or p_ekf_r >= EKF_CONFIRMED_THRESHOLD
 
             active_szs = [
                 sz for sz in topo.room_camera_subzones[r] if states.get(sz.entity_id) == "on"
@@ -281,6 +300,45 @@ class HouseHMMEngine:
                     fresh_human_room[r] = True
                     self.last_fresh_trigger_ts[r] = now_ts
 
+            # HMM-06: Tier-2 Edge Vision (whole-frame Tapo/ONVIF person or motion detection)
+            active_evs = [ev for ev in topo.room_edge_vision[r] if states.get(ev.entity_id) == "on"]
+            if active_evs:
+                pet_here_ev = self._is_pet_active(r, now_ts, window_sec=18.0)
+                usable_evs = [
+                    ev
+                    for ev in active_evs
+                    if not (shade_settling and not self.occupied[r] and not has_corrob)
+                    and not (pet_here_ev and not ev.is_person_detector and not cam_active_room[r])
+                ]
+                if usable_evs:
+                    ev_corrob = (
+                        self.occupied[r]
+                        or cam_active_room[r]
+                        or has_pir_on
+                        or has_door_recent
+                        or p_ekf_r >= EKF_WEAK_THRESHOLD
+                    )
+                    # Whole-frame spilling cameras cannot solo-trigger a vacant room.
+                    allowed_evs = [ev for ev in usable_evs if not ev.has_spillover or ev_corrob]
+                    if allowed_evs:
+                        edge_vision_active_room[r] = True
+                        self.last_human_phys_ts[r] = now_ts
+                        active_drivers[r].append(f"edge_cam:{allowed_evs[0].entity_id}")
+                        ev_age = min(self._rise_age(ev.entity_id, now_ts) for ev in allowed_evs)
+                        ev_key = (f"__edge_cam__{r}", r)
+                        if (
+                            not cam_active_room[r]
+                            and self._applied_sec_bucket.get(ev_key) != sec_bucket
+                        ):
+                            self._applied_sec_bucket[ev_key] = sec_bucket
+                            ev_gain = (0.50 if ev_age <= 2.0 else 0.20) * cam_llr
+                            if not allowed_evs[0].has_spillover and ev_age <= 2.0:
+                                self.log_odds[r] = max(self.log_odds[r], _L_PRIOR)
+                            self.log_odds[r] += ev_gain
+                        if not allowed_evs[0].has_spillover and ev_age <= 1.0:
+                            fresh_human_room[r] = True
+                            self.last_fresh_trigger_ts[r] = now_ts
+
         # 2) Fast PIR likelihoods (exponential latch decay, pet & spillover conditioning)
         for r in rooms:
             p_ekf_r, _ = ekf_probs[r]
@@ -296,7 +354,7 @@ class HouseHMMEngine:
                     r in OPEN_PLAN_MAIN_ROOMS
                     and self._is_any_open_plan_pet_active(now_ts, window_sec=12.0)
                     and not any(cam_active_room.get(oroom, False) for oroom in OPEN_PLAN_MAIN_ROOMS)
-                    and p_ekf_r < 0.25
+                    and p_ekf_r < EKF_WEAK_THRESHOLD
                 )
                 if not pir.is_pet_immune and pet_here and not cam_active_room[r]:
                     continue
@@ -305,13 +363,14 @@ class HouseHMMEngine:
                     self.occupied[nb] or (now_ts - self.last_fresh_trigger_ts[nb]) <= 20.0
                     for nb in topo.connected_rooms[r]
                 )
-                ekf_room_ok = ekf_init and p_ekf_r >= 0.15
+                ekf_room_ok = ekf_init and p_ekf_r >= EKF_WEAK_THRESHOLD
                 door_recent = self._is_door_opened_recently(r, now_ts, now_ts - 15.0) and (
                     ekf_init or not self._is_any_open_plan_pet_active(now_ts, window_sec=12.0)
                 )
                 pir_corroborated = (
                     self.occupied[r]
                     or cam_active_room[r]
+                    or edge_vision_active_room[r]
                     or nb_active
                     or ekf_room_ok
                     or door_recent
@@ -324,14 +383,40 @@ class HouseHMMEngine:
 
                 atten = 1.0
                 spills = topo.pir_spillover.get(pir.entity_id, {})
-                if spills and not cam_active_room[r]:
+                dead_end_walkby = (
+                    not self.occupied[r]
+                    and r not in TRANSIT_ROOMS
+                    and topo.room_is_dead_end.get(r, False)
+                    and not topo.room_has_high_value_sensor.get(r, True)
+                    and bool(spills)
+                    and any(
+                        sp_room in topo.connected_rooms.get(r, ())
+                        and sp_room in TRANSIT_ROOMS
+                        and (
+                            (now_ts - self.last_fresh_trigger_ts.get(sp_room, -1e9)) <= 8.0
+                            or self.occupied.get(sp_room, False)
+                        )
+                        for sp_room in spills
+                    )
+                    and p_ekf_r < EKF_CONFIRMED_THRESHOLD
+                )
+                if dead_end_walkby:
+                    # HMM-03: Dead-end non-camera doorway bleed during a recent hallway
+                    # walk-by suppresses neighbor/scarcity entry boosts so a single pass-by
+                    # cannot cross theta_enter.
+                    atten = 0.35
+                elif spills and not cam_active_room[r]:
                     spill_pressure = 0.0
+                    is_open_plan = r in OPEN_PLAN_MAIN_ROOMS
                     for sp_room, ov_frac in spills.items():
+                        # HMM-03: Open-plan rooms do not chain TRANSIT_ROOM neighbor
+                        # activity into spillover attenuation.
                         sp_recent = (
                             (now_ts - self.last_fresh_trigger_ts.get(sp_room, -1e9)) <= 20.0
                             or self.occupied.get(sp_room, False)
                             or (
-                                sp_room in TRANSIT_ROOMS
+                                not is_open_plan
+                                and sp_room in TRANSIT_ROOMS
                                 and any(
                                     (now_ts - self.last_fresh_trigger_ts.get(nb, -1e9)) <= 15.0
                                     for nb in topo.connected_rooms.get(sp_room, ())
@@ -358,18 +443,24 @@ class HouseHMMEngine:
                     self._applied_sec_bucket[key] = sec_bucket
                     step_llr = pir_llr * (0.45 if age > 1.0 else 1.15) * w_latch * atten
                     if nb_active and age <= 1.0 and atten >= 0.65:
-                        step_llr += 0.85
+                        step_llr += 1.55 if r in OPEN_PLAN_MAIN_ROOMS else 0.85
+                    if age <= 1.0 and atten >= 0.45:
+                        # HMM-02: Fresh primary PIR rises evaluate from at least _L_PRIOR
+                        # so open-plan camera rooms trigger promptly without waiting for Frigate.
+                        self.log_odds[r] = max(self.log_odds[r], _L_PRIOR)
+                        if not topo.room_has_high_value_sensor.get(r, True):
+                            # In rooms lacking high-value interior camera coverage, a fresh
+                            # corroborated PIR is primary evidence and should reliably cross
+                            # entry/lighting thresholds on its own.
+                            step_llr *= 1.75
+                    self.log_odds[r] += step_llr
                     if (
-                        not topo.room_has_high_value_sensor.get(r, True)
+                        self.occupied[r]
                         and age <= 1.0
                         and atten >= 0.45
+                        and (now_ts - self.entered_at[r]) >= 5.0
                     ):
-                        # In rooms lacking high-value interior camera coverage, a fresh
-                        # corroborated PIR is primary evidence and should reliably cross
-                        # entry/lighting thresholds on its own.
-                        self.log_odds[r] = max(self.log_odds[r], _L_PRIOR)
-                        step_llr *= 1.75
-                    self.log_odds[r] += step_llr
+                        self.entry_confirmed[r] = True
 
         # 3) Door contacts / covers (entry boost to connected rooms when not pure pet noise)
         door_human_ok = ekf_init or not self._is_any_open_plan_pet_active(now_ts, window_sec=12.0)
@@ -422,7 +513,9 @@ class HouseHMMEngine:
                 )
             )
             ekf_hold_within_ttl = (now_ts - self.last_human_phys_ts[r]) <= max_ekf_hold
-            ekf_confirming = p_ekf_r >= 0.40 and ekf_conf >= 0.25 and ekf_hold_within_ttl
+            ekf_confirming = (
+                p_ekf_r >= EKF_CONFIRMED_THRESHOLD and ekf_conf >= 0.25 and ekf_hold_within_ttl
+            )
             other_room_active = any(
                 cam_active_room.get(other, False)
                 or (now_ts - self.last_fresh_trigger_ts[other]) <= 60.0
@@ -432,7 +525,7 @@ class HouseHMMEngine:
             ekf_stationary_hold = (
                 self.occupied[r]
                 and r not in TRANSIT_ROOMS
-                and p_ekf_r >= 0.70
+                and p_ekf_r >= EKF_LOCKED_THRESHOLD
                 and ekf_conf >= 0.30
                 and not other_room_active
                 and ekf_hold_within_ttl
@@ -490,7 +583,7 @@ class HouseHMMEngine:
                     fresh_human_room[nb]
                     or (
                         (now_ts - self.last_fresh_trigger_ts[nb]) <= 3.0
-                        and (p_ekf_r < 0.25 or ekf_probs[nb][0] > p_ekf_r)
+                        and (p_ekf_r < EKF_WEAK_THRESHOLD or ekf_probs[nb][0] > p_ekf_r)
                     )
                     for nb in topo.connected_rooms[r]
                 )
@@ -500,6 +593,24 @@ class HouseHMMEngine:
                         self._applied_sec_bucket[hkey] = sec_bucket
                         cur_l -= handoff_drain * dt
 
+            # HMM-05: Accelerated drain for unconfirmed tentative entries when contradicted
+            # by a clear interior camera or fresh connected-room primary evidence.
+            if (
+                self.occupied[r]
+                and not self.entry_confirmed[r]
+                and not cam_active_room[r]
+                and not edge_vision_active_room[r]
+                and not sust
+                and not dead_end_hold
+                and (now_ts - self.entered_at[r]) >= 4.0
+            ):
+                nb_primary = any(
+                    fresh_human_room[nb] or cam_active_room.get(nb, False)
+                    for nb in topo.connected_rooms[r]
+                )
+                if self._is_camera_clear(r, states) or nb_primary:
+                    cur_l -= 0.45 * dt
+
             if ekf_init:
                 signed = (2.0 * p_ekf_r - 1.0) * ekf_conf
                 if signed > 0.0 and self.occupied[r] and not ekf_hold_within_ttl:
@@ -508,8 +619,16 @@ class HouseHMMEngine:
                     signed = 0.0
                 elif signed < 0.0 and (cam_active_room[r] or sust):
                     signed *= 0.12
-                cur_l += ekf_gain * signed * dt
-                if p_ekf_r >= 0.35 and (not self.occupied[r] or ekf_hold_within_ttl):
+                next_l = cur_l + ekf_gain * signed * dt
+                # HMM-02: Continuous EKF negative drift on a vacant room floors at _L_PRIOR
+                # instead of burying vacant rooms at _L_MIN = -4.8.
+                if not self.occupied[r] and signed < 0.0:
+                    cur_l = max(min(cur_l, _L_PRIOR), next_l)
+                else:
+                    cur_l = next_l
+                if p_ekf_r >= EKF_CONFIRMED_THRESHOLD and (
+                    not self.occupied[r] or ekf_hold_within_ttl
+                ):
                     active_drivers[r].append(f"ekf:{round(p_ekf_r * 100)}%")
 
             cur_l = max(_L_MIN, min(_L_MAX, cur_l))
@@ -520,25 +639,54 @@ class HouseHMMEngine:
 
         self.log_odds = next_log_odds
 
-        # 5) Schmitt Hysteresis & Snapshot Emission
+        # 5) Schmitt Hysteresis, Tentative Confirmation & Snapshot Emission
         snapshots: dict[str, RoomBeliefSnapshot] = {}
         for r in rooms:
             prob = _sigmoid(self.log_odds[r])
             phys_age = max(0.0, now_ts - self.last_human_phys_ts[r])
+            p_ekf_r, ekf_conf = ekf_probs[r]
+            corroborated_now = bool(
+                cam_active_room[r]
+                or edge_vision_active_room[r]
+                or (ekf_init and p_ekf_r >= EKF_CONFIRMED_THRESHOLD and ekf_conf >= 0.25)
+                or any(d.startswith("door:") for d in active_drivers[r])
+                or sustained_room[r]
+            )
             if not self.occupied[r]:
                 if prob >= theta_enter and phys_age <= 15.0:
                     self.occupied[r] = True
                     self.entered_at[r] = now_ts
+                    self.fast_correction_clear[r] = False
+                    self.entry_confirmed[r] = corroborated_now
             else:
+                if corroborated_now:
+                    self.entry_confirmed[r] = True
                 if prob <= theta_clear and (now_ts - self.entered_at[r]) >= 3.0:
                     self.occupied[r] = False
+                    self.fast_correction_clear[r] = not self.entry_confirmed[r]
+                    self.entry_confirmed[r] = False
 
-            if 0.35 <= prob <= 0.70:
+            # HMM-06: Escalate VLM ambiguity faster when Tier-2 edge vision disagrees with
+            # a clear Tier-1 Frigate camera in the [20%, 80%) band.
+            tier2_disagrees = bool(
+                edge_vision_active_room[r]
+                and self._is_camera_clear(r, states)
+                and CONFIDENCE_LOW <= prob < CONFIDENCE_HIGH
+            )
+            in_prob_ambiguity = CONFIDENCE_AMBIGUOUS_LOW <= prob <= EKF_LOCKED_THRESHOLD
+            if tier2_disagrees:
+                self.ambiguity_dwell_sec[r] += 2.0 * dt
+            elif in_prob_ambiguity:
                 self.ambiguity_dwell_sec[r] += dt
             else:
                 self.ambiguity_dwell_sec[r] = 0.0
 
-            p_ekf_r, _ = ekf_probs[r]
+            vlm_reason: str | None = None
+            if self.ambiguity_dwell_sec[r] >= 5.0:
+                vlm_reason = (
+                    "tier2_disagrees_with_frigate" if tier2_disagrees else "probability_ambiguity"
+                )
+
             snapshots[r] = build_room_belief_snapshot(
                 topo,
                 r,
@@ -553,6 +701,10 @@ class HouseHMMEngine:
                 ekf_room_prob=p_ekf_r,
                 active_drivers=active_drivers[r],
                 phys_age=phys_age,
+                entry_confirmed=self.entry_confirmed[r],
+                fast_correction_clear=self.fast_correction_clear[r],
+                edge_vision_active=edge_vision_active_room[r],
+                vlm_escalation_reason=vlm_reason,
             )
 
         self._snapshots = snapshots

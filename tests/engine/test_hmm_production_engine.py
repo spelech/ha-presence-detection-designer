@@ -14,28 +14,36 @@ from tests.harness.virtual_ha import VirtualHAHarness
 
 
 def test_default_global_settings_use_coupled_hmm() -> None:
-    """Production defaults must activate the winning Coupled Log-Odds HMM (ref_04)."""
+    """Production defaults must activate the Coupled Log-Odds HMM with normalized 60%/50% bands."""
     assert "hmm_params" in DEFAULT_GLOBAL_SETTINGS
-    assert DEFAULT_HMM_PARAMS["theta_enter"] == pytest.approx(0.61440, abs=1e-4)
-    assert DEFAULT_HMM_PARAMS["hysteresis_gap"] == pytest.approx(0.10853, abs=1e-4)
+    assert DEFAULT_HMM_PARAMS["theta_enter"] == pytest.approx(0.60, abs=1e-4)
+    assert DEFAULT_HMM_PARAMS["hysteresis_gap"] == pytest.approx(0.10, abs=1e-4)
 
 
 @pytest.mark.asyncio
 async def test_production_hmm_entity_confidence_and_spillover_thresholds(tmp_path: Path) -> None:
-    """Entities expose calibrated confidence tiers and elevated spillover lighting thresholds."""
+    """Entities expose calibrated confidence tiers and normalized spillover lighting thresholds."""
     fp = load_golden_floorplan()
     with VirtualHAHarness(storage_dir=tmp_path, start_ts=1795650000.0) as harness:
         await harness.async_add_rooms(HOUSE_ROOM_CONFIGS, floorplan=fp)
         harness.advance(1.0)
 
-        # Kitchen has 31% spillover into Front Entry -> higher recommended lighting threshold
+        # HMM-03: Open-plan Kitchen uses fast-on theta_enter (60.0%) + HMM-05 self-correction;
+        # HMM-01: Family Room excludes battery camera Ring PIR from spillover exposure;
+        # non-open-plan Guest Room (>=8% spillover) retains elevated 70.0% lighting threshold.
         k_attrs = harness.prob_sensors["Kitchen"].extra_state_attributes
+        fr_attrs = harness.prob_sensors["Family Room"].extra_state_attributes
+        gr_attrs = harness.prob_sensors["Guest Room"].extra_state_attributes
         o_attrs = harness.prob_sensors["Office"].extra_state_attributes
         assert k_attrs["inference_engine"] == "coupled_hmm"
         assert k_attrs["spillover_exposure_pct"] >= 20.0
-        assert k_attrs["recommended_lighting_threshold_pct"] == pytest.approx(80.0, abs=0.1)
+        assert k_attrs["recommended_lighting_threshold_pct"] == pytest.approx(60.0, abs=0.1)
         assert k_attrs["meets_lighting_threshold"] is False
-        assert o_attrs["recommended_lighting_threshold_pct"] == pytest.approx(61.4, abs=0.2)
+        assert fr_attrs["spillover_exposure_pct"] < 10.0
+        assert fr_attrs["recommended_lighting_threshold_pct"] == pytest.approx(60.0, abs=0.1)
+        assert gr_attrs["spillover_exposure_pct"] >= 8.0
+        assert gr_attrs["recommended_lighting_threshold_pct"] == pytest.approx(70.0, abs=0.1)
+        assert o_attrs["recommended_lighting_threshold_pct"] == pytest.approx(60.0, abs=0.1)
         assert o_attrs["confidence_tier"] == "vacant"
 
         # Camera person detection in Family Room elevates confidence & meets lighting threshold
