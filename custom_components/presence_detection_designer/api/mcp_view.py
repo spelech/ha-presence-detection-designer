@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from pathlib import Path
 from typing import Any
 
 from homeassistant.components.http import HomeAssistantView
@@ -27,9 +28,23 @@ from .pdd_service_read import (
     get_live_diagnostics,
 )
 
+
+def _read_manifest_version() -> str:
+    """Read integration version from manifest.json so MCP serverInfo never drifts."""
+    manifest_path = Path(__file__).resolve().parent.parent / "manifest.json"
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        version = str(data.get("version") or "").strip()
+        if version:
+            return version
+    except Exception:  # noqa: BLE001
+        pass
+    return "0.8.0"
+
+
 _SERVER_INFO = {
     "name": "presence-detection-designer",
-    "version": "0.7.4",
+    "version": _read_manifest_version(),
 }
 
 
