@@ -61,6 +61,8 @@ DEFAULT_HMM_PARAMS: dict[str, float] = {
     "spillover_discount": 0.52703,
     "handoff_drain_rate": 0.84380,
     "ekf_support_gain": 0.27203,
+    "max_ekf_hold_sec": 1800.0,
+    "max_ekf_sleep_hold_sec": 28800.0,
     "theta_enter": 0.61440,
     "hysteresis_gap": 0.10853,
 }
@@ -450,6 +452,16 @@ class HouseTopologyModel:
         self.watched_entities: tuple[str, ...] = tuple(sorted(watched))
 
 
+def _is_live_ekf_track(tr: Any) -> bool:
+    """Return True if an EKF track dict has a valid floor and live BLE proxy backing."""
+    if not isinstance(tr, dict) or not tr.get("floor"):
+        return False
+    # Serialized EKF tracks always report active_proxy_count; 0 means no live BLE proxy sees it.
+    if "active_proxy_count" in tr and int(tr.get("active_proxy_count") or 0) <= 0:
+        return False
+    return True
+
+
 def extract_ekf_room_probs(
     topology: HouseTopologyModel,
     ekf_tracks: dict[str, dict[str, Any]] | None,
@@ -459,7 +471,7 @@ def extract_ekf_room_probs(
     if not isinstance(ekf_tracks, dict) or not ekf_tracks:
         return False, {r: (0.0, 0.0) for r in rooms}
     best_tr = next(
-        (tr for tr in ekf_tracks.values() if isinstance(tr, dict) and tr.get("floor")),
+        (tr for tr in ekf_tracks.values() if _is_live_ekf_track(tr)),
         None,
     )
     if best_tr is None:

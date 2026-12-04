@@ -292,6 +292,7 @@ class NativeBLEScannerHub:
         device_overrides: dict[str, dict[str, Any]] | None = None,
         scanners_override: list[Any] | None = None,
         now_mono_override: float | None = None,
+        max_ble_age_sec: float = 75.0,
     ) -> tuple[list[str], dict[str, list[BLERangeMeasurement]]]:
         """Collect raw calibrated per-proxy ranges for all active trackers in a single pass."""
         active_trackers = self.sync_trackers(hass, tracker_specs)
@@ -314,7 +315,9 @@ class NativeBLEScannerHub:
         active_set = set(active_trackers)
         overrides_map = device_overrides if isinstance(device_overrides, dict) else {}
         ranges_by_tracker: dict[str, list[BLERangeMeasurement]] = {t: [] for t in active_trackers}
-        seen_per_tracker: dict[str, set[str]] = {t: set() for t in active_trackers}
+        freshest_per_tracker_proxy: dict[str, dict[str, BLERangeMeasurement]] = {
+            t: {} for t in active_trackers
+        }
 
         # Match scanners once and index their MACs for proxy-to-proxy RF fingerprinting
         matched_scanners: list[tuple[Any, dict[str, Any], str]] = []
@@ -371,9 +374,12 @@ class NativeBLEScannerHub:
                 )
                 if tid is None or tid not in active_set:
                     continue
-                if pid in seen_per_tracker[tid]:
+                age_sec = max(0.0, now_mono - norm_adv.stamp_mono)
+                if age_sec > max_ble_age_sec:
                     continue
-                seen_per_tracker[tid].add(pid)
+                prev_meas = freshest_per_tracker_proxy[tid].get(pid)
+                if prev_meas is not None and prev_meas.age_sec <= age_sec:
+                    continue
 
                 ref_power, attenuation, rssi_offset, _ = resolve_calibration_params(
                     proxy, overrides_map.get(tid)
@@ -384,19 +390,19 @@ class NativeBLEScannerHub:
                     attenuation=attenuation,
                     rssi_offset=rssi_offset,
                 )
-                age_sec = max(0.0, now_mono - norm_adv.stamp_mono)
-                ranges_by_tracker[tid].append(
-                    BLERangeMeasurement(
-                        proxy_id=pid,
-                        floor=str(proxy.get("floor", "main")),
-                        x_px=float(proxy.get("x", 0.0)),
-                        y_px=float(proxy.get("y", 0.0)),
-                        distance_ft=dist_ft,
-                        age_sec=age_sec,
-                        rssi=norm_adv.rssi,
-                        host_room=str(proxy.get("host_room", "")),
-                    )
+                freshest_per_tracker_proxy[tid][pid] = BLERangeMeasurement(
+                    proxy_id=pid,
+                    floor=str(proxy.get("floor", "main")),
+                    x_px=float(proxy.get("x", 0.0)),
+                    y_px=float(proxy.get("y", 0.0)),
+                    distance_ft=dist_ft,
+                    age_sec=age_sec,
+                    rssi=norm_adv.rssi,
+                    host_room=str(proxy.get("host_room", "")),
                 )
+
+        for tid, by_proxy in freshest_per_tracker_proxy.items():
+            ranges_by_tracker[tid] = list(by_proxy.values())
 
         # Compute proxy-to-proxy RF fingerprint fixes for each tracked device
         self._last_fingerprint_fixes.clear()

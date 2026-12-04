@@ -20,7 +20,8 @@ Requirement identifiers use `<CATEGORY>-<NN>` format (`SPATIAL-01`, `STATE-01`, 
 | :--- | :--- | :--- |
 | **`SPATIAL`** | Floorplan geometry, wall/doorway raycasting, camera cones, human vs. pet localization | `PositiveFeature` / `FailClosedGuardrail` |
 | **`STATE`** | `transitions` (`HierarchicalGraphMachine`) room lifecycle, event-driven timers, Mermaid export, audit log | `PositiveFeature` / `FailClosedGuardrail` |
-| **`GUARD`** | Bounded liveness (no stuck rooms), pet exclusion, override isolation, decoupled headcount | `FailClosedGuardrail` |
+| **`GUARD`** | Bounded liveness (no stuck rooms, including EKF/HMM), pet exclusion, override isolation, decoupled headcount | `FailClosedGuardrail` |
+| **`PERSON`** | Single-owner resident/location resolver (`person.*`, HA zones, GPS/Wi-Fi, linked BLE, secondary corroborators, auto-Guest Mode) | `PositiveFeature` / `FailClosedGuardrail` |
 | **`PIR`** | *(Phase 2)* PIR false-positive gating (`candidate` state), camera & time-history corroboration | `PositiveFeature` / `FailClosedGuardrail` |
 | **`ENTITY`** | Home Assistant `binary_sensor` occupancy output, automation attributes, switches/buttons/services | `PositiveFeature` / `FailClosedGuardrail` |
 | **`REPLAY`** | Deterministic historical/synthetic replay harness and boundary/disturbance sweeps | `PositiveFeature` |
@@ -42,7 +43,10 @@ Requirement identifiers use `<CATEGORY>-<NN>` format (`SPATIAL-01`, `STATE-01`, 
 | **`STATE-05`** | `STATE` | `PositiveFeature` | **Normalized Evidence Snapshot Adapter** | State machine evaluates transitions exclusively from a typed `RoomEvidenceSnapshot`, decoupling Bayesian/condition tuning from transition logic. | `tests/test_transitions_state_machine.py::test_evidence_snapshot_drives_transitions` |
 | **`STATE-06`** | `STATE` | `PositiveFeature` | **Adjacent Room Handoff During Cooling** | When an adjacent connected room enters `occupied` and this room is `occupied_cooling` (or has no active evidence), it clears cleanly to `vacant` with handoff attribution. | `tests/test_transitions_state_machine.py::test_adjacent_handoff_clears_cooling_room` |
 | **`STATE-07`** | `STATE` | `PositiveFeature` | **Clock-Anchored Timer & Scheduler Parity** | Explicit `now_ts` calls anchor to `time.time()` so subsequent `timer_scheduler` callbacks (`_on_fire`) and 1s ticks observe elapsed clock time instead of stale `_virtual_now`. | `tests/test_transitions_state_machine.py::test_clock_anchored_scheduler_prevents_stale_virtual_now` |
-| **`GUARD-01`** | `GUARD` | `FailClosedGuardrail` | **Bounded Liveness (No Stuck Occupied Rooms)** | Every `occupied` sub-state has a finite timeout path toward `vacant` (`holding` -> `cooling` on `max_hold_timeout`, `cooling` -> `vacant`/`verifying`, `verifying` -> `vacant` on `verify_timeout`). | `tests/test_transitions_guardrails.py::test_bounded_liveness_prevents_stuck_occupied` |
+| **`GUARD-01`** | `GUARD` | `FailClosedGuardrail` | **Bounded Liveness (No Stuck Occupied Rooms)** | Every `occupied` sub-state (including EKF/HMM paths) has a finite timeout path toward `vacant`: state-machine timers (`max_hold_timeout`, `inactivity_timeout`, `verify_timeout`), EKF `max_unseen_ble_sec` TTL when `active_proxy_count == 0`, and bounded `ekf_stationary_hold`. | `tests/test_transitions_guardrails.py`, `tests/spatial/test_ble_kalman_tracker.py`, `tests/engine/test_hmm_engine.py` |
+| **`PERSON-01`** | `PERSON` | `PositiveFeature` | **Single-Owner Resident & Location Resolver** | `spatial/resident_presence.py` is the sole authority resolving `person.*`, HA zones, GPS/Wi-Fi trackers, linked BLE trackers, and optional secondary corroborators into an immutable `HousePresenceContext` consumed by EKF, HMM, and perimeter. | `tests/spatial/test_resident_presence.py` |
+| **`PERSON-02`** | `PERSON` | `FailClosedGuardrail` | **Physical Plausibility BLE/EKF Invalidation** | When a resident's primary trackers place them outside `home` (`not_home` or any named non-home zone), linked BLE trackers are marked `ble_eligible=False`, their EKF tracks reset immediately, and unattributed cameras/PIRs cannot snap them; secondary corroborators (e.g. vehicles) never solo-override a `home` resident away. | `tests/spatial/test_resident_presence.py`, `tests/spatial/test_ble_kalman_tracker.py` |
+| **`PERSON-03`** | `PERSON` | `PositiveFeature` | **Auto-Guest Mode on Away-House Corroborated Activity** | When all known residents are definitively away and manual Guest Mode is off, sustained corroborated interior human activity activates `auto_guest_active=True` (`house_mode="guest"`) while ignoring brief single-sensor blips, clearing on resident return or house vacancy. | `tests/spatial/test_resident_presence.py` |
 | **`GUARD-02`** | `GUARD` | `FailClosedGuardrail` | **Pet-Only Detections Never Mark Occupied** | When evidence indicates only a pet (`pet_present=True`, `human_present=False`), `RoomEvidenceSnapshot` does not activate human occupancy and `is_present` stays `False`. | `tests/test_transitions_guardrails.py::test_pet_only_never_marks_occupied` |
 | **`GUARD-03`** | `GUARD` | `FailClosedGuardrail` | **Headcount Decoupled from Room Occupancy** | Whole-house headcount changes (including `count == 0`) never `force_clear` or block room occupancy state machines. | `tests/test_transitions_guardrails.py::test_zero_headcount_does_not_clear_occupied_room` |
 | **`GUARD-04`** | `GUARD` | `FailClosedGuardrail` | **Manual Override Isolation & Recovery** | Enabling override forces `override` (`is_present=True`) and ignores sensor events; clearing override re-evaluates the live `RoomEvidenceSnapshot` immediately. | `tests/test_transitions_guardrails.py::test_override_isolation_and_live_recovery` |
@@ -113,8 +117,23 @@ Requirement identifiers use `<CATEGORY>-<NN>` format (`SPATIAL-01`, `STATE-01`, 
 
 ### `GUARD-01`: Bounded Liveness (No Stuck Occupied Rooms)
 - **Category**: `GUARD` (`FailClosedGuardrail`)
-- **Description**: Eliminate `OCCUPIED_SEALED` and indefinite door holds. Every `occupied` sub-state must enforce a finite maximum duration (`max_hold_timeout`, `inactivity_timeout`, `verify_timeout`) that returns the room to `vacant` when no fresh human evidence arrives.
-- **Verification**: Time-advancement disturbance tests proving every occupied state eventually reaches `vacant` when evidence ceases.
+- **Description**: Eliminate `OCCUPIED_SEALED` and indefinite door holds. Every `occupied` sub-state — across both the `transitions` state machine and the coupled EKF/HMM engine — must enforce a finite maximum duration (`max_hold_timeout`, `inactivity_timeout`, `verify_timeout`, `max_unseen_ble_sec`, `max_ekf_hold_sec`) that returns the room to `vacant` when no fresh human evidence arrives.
+- **Verification**: Time-advancement disturbance tests in `tests/test_transitions_guardrails.py`, `tests/spatial/test_ble_kalman_tracker.py`, and `tests/engine/test_hmm_engine.py`.
+
+### `PERSON-01`: Single-Owner Resident & Location Resolver
+- **Category**: `PERSON` (`PositiveFeature`)
+- **Description**: `spatial/resident_presence.py` (`ResidentPresenceResolver`) is the sole authority resolving HA `person.*` entities, HA zones, GPS/Wi-Fi `device_tracker.*`, linked `private_ble_device` entities, and optional secondary corroborators (e.g., vehicle trackers) into a single immutable `HousePresenceContext` per tick. Downstream engines (EKF, HMM, Perimeter) read `HousePresenceContext` rather than performing ad-hoc cross-domain away checks.
+- **Verification**: `tests/spatial/test_resident_presence.py`.
+
+### `PERSON-02`: Physical Plausibility BLE/EKF Invalidation
+- **Category**: `PERSON` (`FailClosedGuardrail`)
+- **Description**: When a resident's primary trackers (`person.*`, phone GPS/zone, home Wi-Fi) place them outside `home` (`not_home` or any named non-home zone such as `McMaster-Carr`), every BLE tracker linked to that resident is marked `ble_eligible=False`, its EKF track is immediately reset, and unattributed cameras/PIRs cannot snap or re-initialize it. Secondary corroborators (such as vehicle trackers) may corroborate an `unknown`/`unavailable` primary state but can never solo-override a `home` resident to `away`.
+- **Verification**: `tests/spatial/test_resident_presence.py` and `tests/spatial/test_ble_kalman_tracker.py`.
+
+### `PERSON-03`: Auto-Guest Mode on Away-House Corroborated Activity
+- **Category**: `PERSON` (`PositiveFeature`)
+- **Description**: When all known residents are definitively away (`all_residents_away=True`) and manual `guest_mode_enabled` is off, sustained corroborated interior human activity (e.g., a babysitter with a child: ≥2 distinct rooms occupied within 5 min or ≥30s continuous camera-confirmed occupancy) transitions the house into `auto_guest_active=True` (`house_mode="guest"`), ignoring brief single-sensor blips. Clears automatically when any resident returns home or when all rooms remain vacant for the clear window (180s).
+- **Verification**: `tests/spatial/test_resident_presence.py`.
 
 ### `GUARD-02`: Pet-Only Detections Never Mark Occupied
 - **Category**: `GUARD` (`FailClosedGuardrail`)

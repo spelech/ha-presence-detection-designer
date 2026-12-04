@@ -35,8 +35,24 @@ def reconcile_tracker_headcount(
             if getattr(c, "state_machine", None) and c.state_machine.is_present
         ]
 
+    from ..const import DOMAIN
+    from .resident_presence import HousePresenceContext
+
     ble_active = active_ble_resident_count(tracker)
-    if tracker.state.count > 0 and not occupied_room_names and ble_active == 0:
+    hass = getattr(tracker, "hass", None)
+    domain_data = (getattr(hass, "data", None) or {}).get(DOMAIN, {}) if hass else {}
+    store = domain_data.get("_store") if isinstance(domain_data, dict) else None
+    resolver = getattr(store, "resident_resolver", None) if store is not None else None
+    house_ctx = getattr(resolver, "last_context", None) if resolver is not None else None
+    auto_guest_active = (
+        bool(house_ctx.auto_guest_active) if isinstance(house_ctx, HousePresenceContext) else False
+    )
+
+    if auto_guest_active:
+        tracker._all_clear_since = None
+        tracker.state.mode = "guest"
+        tracker.state.count = max(1, tracker.state.count)
+    elif tracker.state.count > 0 and not occupied_room_names and ble_active == 0:
         recent_ambiguous_exit = (
             tracker.state.mode == "occupied"
             and not tracker._is_guest_mode_enabled()
@@ -72,7 +88,7 @@ def reconcile_tracker_headcount(
         elif tracker.state.mode not in ("vacant", "pet_only"):
             tracker.state.mode = "vacant"
             changed = True
-    elif tracker._is_guest_mode_enabled() or tracker.state.mode == "guest":
+    elif tracker._is_guest_mode_enabled() or auto_guest_active:
         tracker.state.mode = "guest"
         tracker.state.count = 2
     else:
