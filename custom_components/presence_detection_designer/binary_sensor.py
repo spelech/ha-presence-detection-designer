@@ -118,9 +118,7 @@ def _extract_spatial_and_causal_attrs(coordinator: Any, is_present: bool) -> dic
         "auto_guest_active": bool(house_ctx.get("auto_guest_active", False))
         if isinstance(house_ctx, dict)
         else False,
-        "house_presence_mode": house_ctx.get("house_mode")
-        if isinstance(house_ctx, dict)
-        else None,
+        "house_presence_mode": house_ctx.get("house_mode") if isinstance(house_ctx, dict) else None,
         "manual_intent": manual_intent,
         "manual_off_suppressed": bool(
             tracker_attrs.get("manual_off_suppressed", manual_intent == "manual_off_suppressed")

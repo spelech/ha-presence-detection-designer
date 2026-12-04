@@ -246,13 +246,21 @@ def test_person_03_auto_guest_mode_babysitter_vs_brief_blip():
 
     # 1) Brief 15s bed camera false positive -> does NOT enter auto-Guest Mode
     ctx = resolver.evaluate(
-        hass, {}, now_ts=1000.0, occupied_rooms=["Master Bedroom"], camera_confirmed_rooms=["Master Bedroom"]
+        hass,
+        {},
+        now_ts=1000.0,
+        occupied_rooms=["Master Bedroom"],
+        camera_confirmed_rooms=["Master Bedroom"],
     )
     assert ctx.auto_guest_active is False
     assert ctx.house_mode == "vacant"
 
     ctx = resolver.evaluate(
-        hass, {}, now_ts=1015.0, occupied_rooms=["Master Bedroom"], camera_confirmed_rooms=["Master Bedroom"]
+        hass,
+        {},
+        now_ts=1015.0,
+        occupied_rooms=["Master Bedroom"],
+        camera_confirmed_rooms=["Master Bedroom"],
     )
     assert ctx.auto_guest_active is False
 
@@ -262,11 +270,19 @@ def test_person_03_auto_guest_mode_babysitter_vs_brief_blip():
 
     # 2) Babysitter arrives and moves across Family Room + Kitchen -> auto-Guest Mode activates
     ctx = resolver.evaluate(
-        hass, {}, now_ts=2000.0, occupied_rooms=["Family Room"], camera_confirmed_rooms=["Family Room"]
+        hass,
+        {},
+        now_ts=2000.0,
+        occupied_rooms=["Family Room"],
+        camera_confirmed_rooms=["Family Room"],
     )
     assert ctx.auto_guest_active is False
     ctx = resolver.evaluate(
-        hass, {}, now_ts=2035.0, occupied_rooms=["Family Room"], camera_confirmed_rooms=["Family Room"]
+        hass,
+        {},
+        now_ts=2035.0,
+        occupied_rooms=["Family Room"],
+        camera_confirmed_rooms=["Family Room"],
     )
     assert ctx.auto_guest_active is True
     assert ctx.effective_guest_mode is True
@@ -457,7 +473,11 @@ def test_review_fixes_readonly_poll_multi_room_and_resident_return():
 
     # Start camera sustain at t=1000
     ctx = resolver.evaluate(
-        away_hass, {}, now_ts=1000.0, occupied_rooms=["Family Room"], camera_confirmed_rooms=["Family Room"]
+        away_hass,
+        {},
+        now_ts=1000.0,
+        occupied_rooms=["Family Room"],
+        camera_confirmed_rooms=["Family Room"],
     )
     assert ctx.auto_guest_active is False
 
@@ -467,7 +487,11 @@ def test_review_fixes_readonly_poll_multi_room_and_resident_return():
 
     # At t=1035, camera sustain reaches 35s -> auto-Guest Mode activates
     ctx = resolver.evaluate(
-        away_hass, {}, now_ts=1035.0, occupied_rooms=["Family Room"], camera_confirmed_rooms=["Family Room"]
+        away_hass,
+        {},
+        now_ts=1035.0,
+        occupied_rooms=["Family Room"],
+        camera_confirmed_rooms=["Family Room"],
     )
     assert ctx.auto_guest_active is True
 
@@ -482,7 +506,11 @@ def test_review_fixes_readonly_poll_multi_room_and_resident_return():
         ]
     )
     ctx = resolver.evaluate(
-        home_hass, {}, now_ts=1040.0, occupied_rooms=["Family Room"], camera_confirmed_rooms=["Family Room"]
+        home_hass,
+        {},
+        now_ts=1040.0,
+        occupied_rooms=["Family Room"],
+        camera_confirmed_rooms=["Family Room"],
     )
     assert ctx.auto_guest_active is False
     assert ctx.house_mode == "resident_home"
@@ -581,7 +609,9 @@ def test_review_fix_perimeter_reconciliation_exits_auto_guest_on_resident_return
         ]
     )
     # Trigger auto-Guest Mode via 2 rooms
-    resolver.evaluate(away_hass, store.global_settings, now_ts=1000.0, occupied_rooms=["Family Room"])
+    resolver.evaluate(
+        away_hass, store.global_settings, now_ts=1000.0, occupied_rooms=["Family Room"]
+    )
     resolver.evaluate(away_hass, store.global_settings, now_ts=1005.0, occupied_rooms=["Kitchen"])
     assert resolver.last_context is not None and resolver.last_context.auto_guest_active is True
 

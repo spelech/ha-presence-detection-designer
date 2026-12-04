@@ -51,6 +51,7 @@ class ResidentStatus:
     linked_ble_trackers: tuple[str, ...] = ()
     secondary_trackers: tuple[str, ...] = ()
 
+
 @dataclass(frozen=True)
 class HousePresenceContext:
     ts: float

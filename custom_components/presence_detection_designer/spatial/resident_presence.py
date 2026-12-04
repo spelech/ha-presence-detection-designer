@@ -119,11 +119,7 @@ def _iter_person_states(hass: Any) -> list[Any]:
                 pass
     raw_map = getattr(states_obj, "_states", None)
     if isinstance(raw_map, dict):
-        return [
-            s
-            for eid, s in raw_map.items()
-            if str(eid).startswith("person.") and s is not None
-        ]
+        return [s for eid, s in raw_map.items() if str(eid).startswith("person.") and s is not None]
     return []
 
 
@@ -333,7 +329,12 @@ class ResidentPresenceResolver:
             for sec in secondary_trackers:
                 sec_st = _get_state_obj(hass, sec)
                 sec_results.append(
-                    (sec, *_classify_location_state(getattr(sec_st, "state", None) if sec_st else None))
+                    (
+                        sec,
+                        *_classify_location_state(
+                            getattr(sec_st, "state", None) if sec_st else None
+                        ),
+                    )
                 )
             if sec_results and all(kind in ("away_zone", "away") for _, kind, _ in sec_results):
                 first_sec, _, first_zone = sec_results[0]
@@ -422,7 +423,9 @@ class ResidentPresenceResolver:
     ) -> HousePresenceContext:
         """Resolve all residents, BLE tracker eligibility, and house/auto-guest mode."""
         gs = global_settings if isinstance(global_settings, dict) else {}
-        profiles = gs.get("resident_profiles") if isinstance(gs.get("resident_profiles"), dict) else {}
+        profiles = (
+            gs.get("resident_profiles") if isinstance(gs.get("resident_profiles"), dict) else {}
+        )
         manual_guest = bool(gs.get("guest_mode_enabled", False))
         auto_guest_enabled = bool(gs.get("auto_guest_mode_enabled", True))
 
@@ -455,7 +458,9 @@ class ResidentPresenceResolver:
                 camera_confirmed_rooms=camera_confirmed_rooms,
             )
         else:
-            auto_guest = bool(self._auto_guest_active and all_away and auto_guest_enabled and not manual_guest)
+            auto_guest = bool(
+                self._auto_guest_active and all_away and auto_guest_enabled and not manual_guest
+            )
         effective_guest = manual_guest or auto_guest
 
         if effective_guest:
