@@ -28,13 +28,21 @@ async def test_production_hmm_entity_confidence_and_spillover_thresholds(tmp_pat
         await harness.async_add_rooms(HOUSE_ROOM_CONFIGS, floorplan=fp)
         harness.advance(1.0)
 
-        # Kitchen has 31% spillover into Front Entry -> higher recommended lighting threshold
+        # HMM-03: Open-plan Kitchen uses fast-on theta_enter (61.4%) + HMM-05 self-correction;
+        # HMM-01: Family Room excludes battery camera Ring PIR from spillover exposure;
+        # non-open-plan Guest Room (>=8% spillover) retains elevated 72% lighting threshold.
         k_attrs = harness.prob_sensors["Kitchen"].extra_state_attributes
+        fr_attrs = harness.prob_sensors["Family Room"].extra_state_attributes
+        gr_attrs = harness.prob_sensors["Guest Room"].extra_state_attributes
         o_attrs = harness.prob_sensors["Office"].extra_state_attributes
         assert k_attrs["inference_engine"] == "coupled_hmm"
         assert k_attrs["spillover_exposure_pct"] >= 20.0
-        assert k_attrs["recommended_lighting_threshold_pct"] == pytest.approx(80.0, abs=0.1)
+        assert k_attrs["recommended_lighting_threshold_pct"] == pytest.approx(61.4, abs=0.2)
         assert k_attrs["meets_lighting_threshold"] is False
+        assert fr_attrs["spillover_exposure_pct"] < 10.0
+        assert fr_attrs["recommended_lighting_threshold_pct"] == pytest.approx(61.4, abs=0.2)
+        assert gr_attrs["spillover_exposure_pct"] >= 8.0
+        assert gr_attrs["recommended_lighting_threshold_pct"] == pytest.approx(72.0, abs=0.1)
         assert o_attrs["recommended_lighting_threshold_pct"] == pytest.approx(61.4, abs=0.2)
         assert o_attrs["confidence_tier"] == "vacant"
 

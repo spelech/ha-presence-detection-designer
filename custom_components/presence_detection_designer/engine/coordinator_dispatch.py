@@ -170,12 +170,20 @@ def evaluate_coordinator_hmm(coord: Any, *, now_ts: float | None = None) -> Any:
             return "moving"
         return str(st.state)
 
+    auto_latched_entities: dict[str, set[str]] = {}
+    for rname, c_obj in coordinators_by_room.items():
+        tracker = getattr(c_obj, "actuation_tracker", None)
+        latched = getattr(tracker, "automated_entities_on", None) if tracker is not None else None
+        if latched:
+            auto_latched_entities[rname] = set(latched)
+
     snapshots = hmm.step(
         now_ts=ts,
         state_getter=_state_str,
         ekf_tracks=ekf_tracks,
         guest_mode_enabled=guest_mode_enabled,
         cam_rejected_rooms=cam_rejected_rooms,
+        auto_latched_entities=auto_latched_entities,
     )
 
     frame_meta = {

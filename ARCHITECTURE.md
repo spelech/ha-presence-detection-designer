@@ -84,25 +84,95 @@ stateDiagram-v2
     override --> vacant : disable_override [no_human_evidence]
 ```
 
-## PIR Validation State Machine (`PIRValidationStateMachine` — Per Room)
+## Coupled Continuous-Time Log-Odds HMM (`HouseHMMEngine` — Production Engine)
+
+All rooms mapped on the floorplan are governed by `engine/hmm_engine.py` (`HouseHMMEngine`) and `engine/hmm_topology.py` (`HouseTopologyModel`), synchronized into each room's `RoomPresenceStateMachine` via `apply_hmm_belief_to_machine()`:
+
+- **Sensor Tiering (`HMM-01`)**: `HouseTopologyModel` filters slow/battery camera PIRs (`BATTERY_CAMERA_PIR_ENTITIES`, `cooldown_sec > 60`) out of primary `room_fast_pirs` so they remain supporting-only and never inflate `room_spillover_exposure` or `recommended_lighting_threshold`.
+- **Bounded Vacant Floor & Fast Primary PIR Entry (`HMM-02`)**: EKF negative drift on a vacant room floors at `_L_PRIOR` (`-2.44`), and fresh primary PIR rises evaluate from at least `_L_PRIOR` so open-plan camera rooms (`Kitchen`, `Family Room`, etc.) enter promptly without waiting for Frigate/BLE.
+- **Topology-Aware Spillover (`HMM-03`)**: Open-plan rooms skip `TRANSIT_ROOM` spillover chaining and inflated lighting thresholds; dead-end non-camera rooms with doorway bleed (`Guest Room`) suppress neighbor/scarcity boosts during a recent hallway walk-by.
+- **Automation-Actuated Sustaining Loop Guard (`HMM-04`)**: Sustaining conditions on automation-latched actuators (`RoomActuationTracker.is_entity_auto_latched`) are ignored in HMM hold evaluation.
+- **Tentative Entry & Fast Self-Correction (`HMM-05`)**: Tracks `entry_confirmed` per occupied session; unconfirmed single-PIR entries drain rapidly when contradicted by a clear camera or adjacent-room primary activity, exposing `entry_confirmed`, `fast_correction_clear`, and `recommended_off_delay_sec` for ~25s lighting auto-off.
+
+### 1 Hz Coupled HMM Tick & Spillover Flow (`HMM-01`..`HMM-05`)
+
+```mermaid
+flowchart TD
+    subgraph In["Inputs & Sensor Tiering (HMM-01)"]
+        FP["Floorplan & sensor_reliability.py"]
+        FAST["Primary Fast PIRs<br/>(<=60s cooldown)"]
+        SUPP["Supporting-Only PIRs<br/>(Ring Cam PIR, Ecobee, >60s)"]
+        CAM["Camera Subzones<br/>(Frigate person)"]
+        EKF["2D+Floor EKF<br/>(HousePresenceContext)"]
+        SUST["Sustaining Conditions<br/>(TV, Manual Lights, UPS)"]
+        AUTO["RoomActuationTracker<br/>(automated_entities_on)"]
+    end
+
+    FP --> FAST
+    FP --> SUPP
+    SUPP -->|"Excluded from fast_pirs<br/>& spillover_exposure"| S_IGN["Cannot solo-trigger<br/>or inflate thresholds"]
+
+    subgraph Guard4["Sustaining Loop Guard (HMM-04)"]
+        SUST --> G4{"In automated_entities_on?"}
+        AUTO --> G4
+        G4 -->|"Yes (Automation)"| G4_SKIP["Ignore condition<br/>(breaks light loop)"]
+        G4 -->|"No (Manual/Voice)"| G4_OK["sustained_room = True<br/>(0.03x hazard)"]
+    end
+
+    subgraph PIR["Fast PIR Gate & Topology Spillover (HMM-02 / HMM-03)"]
+        FAST --> P_PET{"Pet active &<br/>not pet-immune?"}
+        P_PET -->|"Yes"| P_DROP["Skip PIR"]
+        P_PET -->|"No"| P_COR{"Corroborated?<br/>(occ/cam/nb/ekf/door/guest)"}
+        P_COR -->|"No"| P_DROP
+        P_COR -->|"Yes"| P_TOP{"Room Topology"}
+        P_TOP -->|"Dead-end non-cam +<br/>connected TRANSIT active<br/>+ EKF < 35%"| P_WB["Walk-by Guard<br/>atten = 0.35<br/>(no entry/scarcity boost)"]
+        P_TOP -->|"Open-plan main room<br/>(Kitchen/Family/etc.)"| P_OP["Direct spill only<br/>(no TRANSIT chain)<br/>lift >= _L_PRIOR + 1.55"]
+        P_TOP -->|"Other limited-sensor<br/>(e.g. Laundry/Bath)"| P_LS["Standard spill<br/>lift >= _L_PRIOR + 1.75x"]
+    end
+
+    CAM -->|"Fresh person<br/>+cam_llr"| LOG["Per-Room Log-Odds L_r(t)"]
+    P_WB --> LOG
+    P_OP --> LOG
+    P_LS --> LOG
+    G4_OK --> LOG
+
+    subgraph Decay["Decay, EKF Floor & Fast Self-Correction (HMM-02 / HMM-05)"]
+        EKF --> E_CHK{"Vacant &<br/>EKF < 0?"}
+        E_CHK -->|"Yes"| E_FLR["Floor at _L_PRIOR (-2.44)<br/>(never buried at -4.8)"]
+        E_CHK -->|"No"| E_DRF["Continuous EKF drift"]
+        LOG --> H_DEC["Hazard Decay +<br/>Clear-Camera Drain +<br/>Adjacent Handoff"]
+        E_FLR --> H_DEC
+        E_DRF --> H_DEC
+        H_DEC --> U_CHK{"Occupied &<br/>entry_confirmed == False<br/>& >= 4s?"}
+        U_CHK -->|"Cam clear OR<br/>neighbor primary"| U_DRN["Fast Self-Correction<br/>Drain (-0.45/s)"]
+        U_CHK -->|"No"| HYST["Schmitt Hysteresis<br/>Enter >= 61.4% / Clear <= 50.6%"]
+        U_DRN --> HYST
+    end
+```
+
+- Interactive Studio: [LAN](http://preview.lan/m-pdd-hmm-tick/) | [Remote](https://preview.wileyriley.com/m-pdd-hmm-tick/) | [mermaid.live](https://mermaid.live/edit#pako:eNp1Vn9vGjkQ_SojpEREyQJNIHeqklSUHwGFhBULrarjtDJeA77s2iuvtw1N-91vbC8Ju0n5B7A94zdv5s34uUZlxGofobaO5Q-6JUrDvL8UgJ8sX20USbcwFv8sa2OR5jqDYwiYyKSCOWeKiw3UR_f3XuvDybL2rzMzn6GPFsNYSpXGRKBRZo1CxWJOVjzmetdId2WTbjBHI1_xhKgdDEmmwR_PsquVat7Ur64vWxlQKeNI_hDly4KFb64L8jSVSiMmbyri3YHxzODskcQsncGAyhVjZ3CDHsuOet179IMHmSIQ5KufUrDCxVDxDdEMUqYyWbl_cDdEs_P-qQ3Y_HU2I5lnzFcMY6esJ4VmT7qK3MYc5JkmXFiUUkRccymKe-dfzuCeiJzEMOGbrc7OYOEHZS_dxXyKXmZSJl2qc2LM54rQR6acE5JrmSD6KGRCo3eWhYcxMBEthfs59MHzbmwuSguGYrdgfpmlX8va4InGecQiWCuZwBoTFqZcOeCY8ZTHsfzOVMieUpnlii1rvyAIx7cPlmQhpIZMxtLTyO2mwIr8cbGODdV6i9RtMeGZRVqpyducqKhdJm8iZeo2iqpsv6XbhnPbfjYFDe8S82lZ-10mt7B5XbxtFxR8YxnUu84Lt5z-ws0wuBubihxvhFQMq7bIqcvGSjHymEFs0glYMWkZ5IvvBwl1l_rmF8kp2zuf3qHrzEWNyBWmHa5hrnLm_LcarYsn2JKfyMO7SX7hEOVgZFooDW4N68cwlylmZbODYJ_Bgs1zaIL9cXHyRrmWIj_0B3Nk1mcaCNX8O7qzmEyqU6Y9niS5YGWCrdErnSZIP-zPplbSjzw10ErXHRo8SHe-N53hvT2plFxJZTL6yZEhKW1SkjTFqske180IBdrc5CwzQiyBQA8VnwbD-ydeYM6n_rMT3gtrFbd4ojDqMxJ5mAUQUngICU4tQiwOwSgChvms-xCM5wVzdvPUNBO4govOkbvw62dk5SuJH73VzlW6PUe0ZgKLoNW46Li4hcSMa7VrZpQoiu0WVlJmlfZzCG-aMuHZZp1gXYGpKufpjmu6ZaI5JAmPd02maePEgbEp6nOF8J3aQWLffbl_Hw8OFS5O7HLM1xpuriGchP5sjHyewodGp_NnUHqL1RfzhCNBnpshzj9rbBowIbmIMMbPRG8LTJPAlI0mIjJdwKL6881_dZ7e0weOgeL-oelARc93CcHEhXGszGWT6a2ZV0x5tgAmEudOFGUwCVX9gGiTNKsOPL9fcQEerkyC8orV-etSRbh9RsnOkG--z2yRuNlz7OZmwOK1Z9SAqcG-U9Vv5838sjcNwt7oDuv5C6FE6EK6rgBbZc3ak2UxDMLhZLYf-kD0K9N177zRbp8UdcFMP1nlimPF4ymv3fi7gubAt5PiAKVoJqwZoVzkOFUt5EhhTkumSJUNZBT2Bz00GNke6Ngq5NaLGVFeMeL7ypS62-hG_xGKkoER1o5cryuYMLhX14cbCO29DfvXbiwKVqeU5qmJ2vFq1Rmi-tdcJbh6fY2pizNWTE8s1XZWJn1xQIx5zFATCkxnrsMyHCfY-iB17yfD2wLBPewbfKUkrJGLv-61Gu1Os_IWWrxJw-ibe6zQLcoRedplmqE-uBv4A3zeKAP78kOjfYSVZpmGq2votBqXRxXfCMyx9m3_0ED91c6ghnnB_hOZBylyhvJP8NnwEZY11PMj0mHOmKkd7ATFdY1TD1fyNMKe3-cE5ZEUy7__B5CrSZI)
+
+### Tentative Entry & Fast Self-Correction Lifecycle (`HMM-05`)
 
 ```mermaid
 stateDiagram-v2
-    [*] --> idle
-    idle --> confirmed : pir_triggered [has_corroboration]
-    idle --> candidate : pir_triggered [not has_corroboration]
-    candidate --> confirmed : pir_triggered [has_corroboration]
-    candidate --> confirmed : corroborated
-    candidate --> suppressed : candidate_expired [has_active_pir]
-    candidate --> idle : candidate_expired [not has_active_pir]
-    confirmed --> idle : pir_cleared [not has_active_pir]
-    suppressed --> confirmed : corroborated [has_active_pir]
-    suppressed --> confirmed : pir_triggered [has_corroboration]
-    suppressed --> idle : pir_cleared [not has_active_pir]
+    [*] --> Vacant
+
+    state Vacant {
+        [*] --> Idle : fast_correction_clear=False<br/>recommended_off_delay_sec=None
+        Idle --> FastCleared : Unconfirmed exit
+        FastCleared : fast_correction_clear=True<br/>recommended_off_delay_sec=25s
+    }
+
+    Vacant --> Occupied_Tentative : Fast PIR >= 61.4%<br/>(entry_confirmed=False)
+    Vacant --> Occupied_Confirmed : Camera / Door / EKF>=45%<br/>(entry_confirmed=True)
+
+    Occupied_Tentative --> Occupied_Confirmed : Camera hit OR EKF>=45%<br/>OR 2nd PIR >=5s OR Manual Sustain
+    Occupied_Tentative --> FastCleared : Clear <= 50.6%<br/>(accelerated -0.45/s drain<br/>if cam clear or adj primary)
+    Occupied_Confirmed --> Idle : Clear <= 50.6%<br/>(normal room timeout)
 ```
 
-- **Any-One-Of Corroborators (`PIR-02`)**: `camera` (Frigate person/subzone), `trajectory` (adjacent room/path/door), `ble` (Bermuda room/adjacent), `time_history` (2+ sensors or 2+ fast-PIR pulses in `60s`).
-- **Cooldown Reliability Weighting (`PIR-03`)**: `sensor_reliability.py` computes `weight_from_cooldown(cooldown_sec)` and tempers Bayesian log-odds (`odds^w`) so Ecobee (`300s`/`1800s`) and battery camera PIR (`family_room_ring_motion`) remain supporting evidence only.
+- Interactive Studio: [LAN](http://preview.lan/m-pdd-hmm-life/) | [Remote](https://preview.wileyriley.com/m-pdd-hmm-life/) | [mermaid.live](https://mermaid.live/edit#pako:eNqFU1tPwjAU_isnS0zECChhPhDGC0pijJd4e3FmObZnWl1b0nVGQvjvno4pYFD30vXr6Xc5beeRsJKiAUSlR0_HCp8d6vZ7LzXA38PeI7TbI7hHgcanZonWpQ0G8yW2Xn0qC4IB5Fj6TFjnSHhlTSYKQpdMsChp-OS6I8at1mQkyczmeSapwFlWkkgurKEVbU0XeCdMOA4kJJn-zghrcuU0z-hD-dWGzbrtNm5d9Z-LXlwuORdfwZvIwculENVU8Z5bMtwO9R4SB2G4Or2GUQJHh53-Tq2wyxVuln27Xbag9Tvl-DvXAMaoySF04dhax8PJ2WSU9ONfmEOq1pfbLRb_k3lRHi6vN0V43jOyiRWXYf0cTYUF3FR8E9TfaptnUf_BMIH4oHPUZEAhqGBxzxXtg04_7pYgHfPWyyoHgRrqQwPuAMpXmDql0c1aP4RXedYu4TZFY51m-85aDV5pspVvRfsQcQs0KhlewzyN_AtpSnmSRhLdWxotQg1W3t7MjGDcc7MZqaZy9XIaePEJsakWmA)
 
 ---
 

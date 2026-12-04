@@ -99,6 +99,9 @@ def _extract_spatial_and_causal_attrs(coordinator: Any, is_present: bool) -> dic
             "num_doorways": hmm_snap.num_doorways,
             "is_dead_end": hmm_snap.is_dead_end,
             "has_high_value_sensor": hmm_snap.has_high_value_sensor,
+            "entry_confirmed": hmm_snap.entry_confirmed,
+            "fast_correction_clear": hmm_snap.fast_correction_clear,
+            "recommended_off_delay_sec": hmm_snap.recommended_off_delay_sec,
         }
 
     return {

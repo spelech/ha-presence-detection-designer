@@ -27,6 +27,7 @@ from ..spatial.spatial_catalog import (
 )
 from ..spatial.spatial_topology import compile_floorplan_topology, compute_pir_spillover_matrix
 from .sensor_reliability import (
+    BATTERY_CAMERA_PIR_ENTITIES,
     ECOBEE_MOTION_ENTITIES,
     ECOBEE_OCCUPANCY_ENTITIES,
     classify_sensor_reliability,
@@ -177,6 +178,9 @@ class RoomBeliefSnapshot:
     num_doorways: int = 0
     is_dead_end: bool = False
     has_high_value_sensor: bool = True
+    entry_confirmed: bool = False
+    fast_correction_clear: bool = False
+    recommended_off_delay_sec: int | None = None
 
 
 class HouseTopologyModel:
@@ -316,8 +320,10 @@ class HouseTopologyModel:
                     self.room_camera_subzones[r].append(spec)
                     seen_cam_eids[r].add(eid_s)
 
-        # Index fast PIRs, Ecobee sensors, door contacts, sustaining conditions, dogs, shades
+        # Index fast PIRs, supporting PIRs (battery camera / slow PIRs per HMM-01),
+        # Ecobee sensors, door contacts, sustaining conditions, dogs, shades
         self.room_fast_pirs: dict[str, list[PIRBinding]] = {r: [] for r in self.tracked_rooms}
+        self.room_supporting_pirs: dict[str, list[PIRBinding]] = {r: [] for r in self.tracked_rooms}
         self.room_door_contacts: dict[str, list[str]] = {r: [] for r in self.tracked_rooms}
         self.door_connected_rooms: dict[str, tuple[str, ...]] = {}
         self.room_ecobee_motion: dict[str, list[str]] = {r: [] for r in self.tracked_rooms}
@@ -345,6 +351,11 @@ class HouseTopologyModel:
                         self.room_ecobee_occupancy[host].append(occ_eid)
                 continue
             preset = str(sen.get("model_preset") or "")
+            prof = classify_sensor_reliability(
+                eid,
+                model_preset=preset or None,
+                floorplan=floorplan,
+            )
             pspec = PIRBinding(
                 entity_id=eid,
                 host_room=host,
@@ -352,12 +363,23 @@ class HouseTopologyModel:
                 is_pet_immune=(preset == "ring_alarm_pir_gen2"),
                 model_preset=preset,
             )
-            if host in self.room_fast_pirs:
+            # HMM-01: Battery camera PIRs and slow PIRs (cooldown > 60s) are supporting-only
+            # and must never enter room_fast_pirs or inflate room_spillover_exposure.
+            is_supporting_only_pir = (
+                eid in BATTERY_CAMERA_PIR_ENTITIES
+                or preset == "ring_stick_up_cam_gen3"
+                or prof.is_slow
+            )
+            if is_supporting_only_pir:
+                if host in self.room_supporting_pirs:
+                    self.room_supporting_pirs[host].append(pspec)
+            elif host in self.room_fast_pirs:
                 self.room_fast_pirs[host].append(pspec)
 
         # Boundary entities, custom PIR triggers, and Ecobee observations declared in room configs
         seen_pir_eids: dict[str, set[str]] = {
-            r: {p.entity_id for p in pirs} for r, pirs in self.room_fast_pirs.items()
+            r: {p.entity_id for p in pirs} | {p.entity_id for p in self.room_supporting_pirs[r]}
+            for r, pirs in self.room_fast_pirs.items()
         }
         for r, cfg in self.room_configs.items():
             if r not in self.tracked_set:
@@ -369,9 +391,11 @@ class HouseTopologyModel:
                     or eid_s in seen_cam_eids[r]
                     or eid_s in seen_pir_eids[r]
                     or eid_s in ECOBEE_MOTION_ENTITIES
+                    or eid_s in BATTERY_CAMERA_PIR_ENTITIES
                 ):
                     continue
-                if classify_sensor_reliability(eid_s).is_human_exclusive:
+                prof = classify_sensor_reliability(eid_s, floorplan=floorplan)
+                if prof.is_human_exclusive and not prof.is_slow:
                     self.room_fast_pirs[r].append(
                         PIRBinding(
                             entity_id=eid_s,
@@ -507,18 +531,25 @@ def build_room_belief_snapshot(
     ekf_room_prob: float,
     active_drivers: list[str],
     phys_age: float,
+    entry_confirmed: bool = False,
+    fast_correction_clear: bool = False,
 ) -> RoomBeliefSnapshot:
     """Build an immutable RoomBeliefSnapshot with lighting threshold recommendations."""
     spill_exp = topo.room_spillover_exposure.get(room, 0.0)
     cfg_thresh = topo.room_configs.get(room, {}).get("lighting_confidence_threshold")
     if cfg_thresh is not None:
         rec_thresh = float(cfg_thresh)
+    elif room in OPEN_PLAN_MAIN_ROOMS:
+        # HMM-03: Open-plan rooms use fast entry + HMM-05 fast self-correction instead of
+        # blocking fast PIR entries behind inflated spillover lighting thresholds.
+        rec_thresh = theta_enter
     elif spill_exp >= 0.20:
         rec_thresh = max(theta_enter, 0.80)
     elif spill_exp >= 0.08:
         rec_thresh = max(theta_enter, 0.72)
     else:
         rec_thresh = theta_enter
+    rec_off_delay = 25 if (not is_occupied and fast_correction_clear) else None
     return RoomBeliefSnapshot(
         room_name=room,
         probability=round(prob, 5),
@@ -540,4 +571,7 @@ def build_room_belief_snapshot(
         num_doorways=topo.room_num_doorways.get(room, 0),
         is_dead_end=topo.room_is_dead_end.get(room, False),
         has_high_value_sensor=topo.room_has_high_value_sensor.get(room, True),
+        entry_confirmed=bool(entry_confirmed),
+        fast_correction_clear=bool(fast_correction_clear),
+        recommended_off_delay_sec=rec_off_delay,
     )
