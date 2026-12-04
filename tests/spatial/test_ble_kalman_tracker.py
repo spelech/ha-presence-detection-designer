@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 
+import pytest
+
 from custom_components.presence_detection_designer.spatial.ble_kalman_tracker import (
     BLEKalmanTracker,
     BLERangeMeasurement,
@@ -14,6 +16,8 @@ from custom_components.presence_detection_designer.spatial.ble_kalman_tracker im
 from custom_components.presence_detection_designer.spatial.spatial_topology import (
     get_default_floorplan,
 )
+
+pytestmark = pytest.mark.requirement("BLE-04", category="BLE", req_type="PositiveFeature")
 
 
 def _dist_ft(x1: float, y1: float, x2: float, y2: float, scale: float = 12.5) -> float:

@@ -41,6 +41,8 @@ def _step_seconds(
     return ts, snaps
 
 
+@pytest.mark.requirement("HMM-01", category="HMM", req_type="FailClosedGuardrail")
+@pytest.mark.requirement("HMM-02", category="HMM", req_type="PositiveFeature")
 def test_hmm01_battery_camera_pir_excluded_from_fast_pirs_and_spillover() -> None:
     """HMM-01: Battery camera PIRs (family_room_ring_motion) are supporting-only and never inflate spillover."""
     fp = get_default_floorplan()
@@ -64,6 +66,8 @@ def test_hmm01_battery_camera_pir_excluded_from_fast_pirs_and_spillover() -> Non
     assert snaps["Family Room"].is_occupied is False
 
 
+@pytest.mark.requirement("HMM-03", category="HMM", req_type="PositiveFeature")
+@pytest.mark.requirement("HMM-04", category="HMM", req_type="PositiveFeature")
 def test_hmm02_vacant_ekf_floor_and_fast_open_plan_pir_entry() -> None:
     """HMM-02: Vacant EKF negative drift floors at _L_PRIOR and open-plan primary PIR enters fast."""
     fp = get_default_floorplan()
@@ -96,6 +100,8 @@ def test_hmm02_vacant_ekf_floor_and_fast_open_plan_pir_entry() -> None:
     assert snaps["Kitchen"].probability >= snaps["Kitchen"].recommended_lighting_threshold
 
 
+@pytest.mark.requirement("HMM-05", category="HMM", req_type="PositiveFeature")
+@pytest.mark.requirement("HMM-06", category="HMM", req_type="FailClosedGuardrail")
 def test_hmm03_dead_end_blocks_hallway_walkby_and_allows_genuine_entry() -> None:
     """HMM-03: Dead-end Guest Room suppresses hallway walk-by bleed but allows genuine entry."""
     fp = get_default_floorplan()
@@ -140,6 +146,7 @@ def test_hmm03_dead_end_blocks_hallway_walkby_and_allows_genuine_entry() -> None
     assert snaps["Guest Room"].is_occupied is True
 
 
+@pytest.mark.requirement("HMM-07", category="HMM", req_type="FailClosedGuardrail")
 def test_hmm04_automation_latched_light_cannot_sustain_occupancy() -> None:
     """HMM-04: Automation-turned-on lights in sustaining_conditions never hold HMM occupancy."""
     fp = get_default_floorplan()
@@ -174,6 +181,7 @@ def test_hmm04_automation_latched_light_cannot_sustain_occupancy() -> None:
     assert "sustain:light.guest_room_nightstands" in snaps["Guest Room"].active_drivers
 
 
+@pytest.mark.requirement("HMM-08", category="HMM", req_type="PositiveFeature")
 @pytest.mark.asyncio
 async def test_hmm05_tentative_entry_fast_self_correction_and_entity_attributes(
     tmp_path: Path,
@@ -221,6 +229,8 @@ async def test_hmm05_tentative_entry_fast_self_correction_and_entity_attributes(
         assert fr_bin.extra_state_attributes["recommended_off_delay_sec"] is None
 
 
+@pytest.mark.requirement("HMM-09", category="HMM", req_type="PositiveFeature")
+@pytest.mark.requirement("HMM-10", category="HMM", req_type="PositiveFeature")
 def test_hmm06_tier2_edge_vision_corroboration_spillover_guard_and_vlm_escalation() -> None:
     """HMM-06: Tier-2 Tapo edge vision guards spillover, confirms tentative entries, and escalates VLM."""
     fp = get_default_floorplan()

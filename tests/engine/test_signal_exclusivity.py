@@ -170,6 +170,7 @@ async def test_migration_topology_and_state_graph_demote_and_label_non_exclusive
 
 
 @pytest.mark.requirement("SIGNAL-01", category="SIGNAL", req_type="FailClosedGuardrail")
+@pytest.mark.requirement("SIGNAL-03", category="SIGNAL", req_type="FailClosedGuardrail")
 @pytest.mark.asyncio
 async def test_ble_decider_supporting_only_never_bypasses_configured_triggers(tmp_path) -> None:
     """When ble_decider_enabled=True, BLE + unconfigured Ecobee PIR cannot bypass configured_triggers to occupy a vacant room."""

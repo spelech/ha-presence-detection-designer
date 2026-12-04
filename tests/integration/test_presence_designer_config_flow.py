@@ -18,6 +18,8 @@ from custom_components.presence_detection_designer.const import (
     Mode,
 )
 
+pytestmark = pytest.mark.requirement("STORE-02", category="STORE", req_type="PositiveFeature")
+
 
 @pytest.mark.asyncio
 async def test_config_flow_user_step():

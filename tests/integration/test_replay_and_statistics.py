@@ -150,6 +150,7 @@ def test_simulate_config_and_replay_comparison_eliminates_false_positives():
     assert comparison["divergence_windows"][0]["type"] == "false_positive_eliminated"
 
 
+@pytest.mark.requirement("DIAG-02", category="DIAG", req_type="PositiveFeature")
 @pytest.mark.anyio
 async def test_statistics_and_replay_views_and_timeline_buffer(mock_hass):
     """Test PDDStatisticsView, PDDReplayView, and PDDStore rolling timeline recording."""

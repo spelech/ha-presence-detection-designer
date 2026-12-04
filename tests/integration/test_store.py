@@ -23,6 +23,8 @@ from custom_components.presence_detection_designer.store import (
     async_get_store,
 )
 
+pytestmark = pytest.mark.requirement("STORE-01", category="STORE", req_type="PositiveFeature")
+
 
 @pytest.mark.anyio
 async def test_store_load_and_config_entry_sync(mock_hass):

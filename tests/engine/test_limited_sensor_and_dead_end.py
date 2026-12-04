@@ -293,21 +293,43 @@ def test_garage_cover_boundary_opening_and_obstruction_trigger_entry() -> None:
     assert snaps["Garage"].is_occupied is True
     assert "door:cover.garage_door" in snaps["Garage"].active_drivers
 
+    # Clear cover back to closed/unavailable and allow Garage to decay cleanly
+    states["cover.garage_door"] = "closed"
+    ts, _ = _step_seconds(engine, states, ts, 120)
+    states["cover.garage_door"] = "unavailable"
+    ts, snaps = _step_seconds(engine, states, ts, 2)
+    assert snaps["Garage"].is_occupied is False
+
+    # Obstruction sensor triggers entry when garage door is open
+    engine2 = HouseHMMEngine(topology=topo)
+    states2 = dict(states, **{"cover.garage_door": "open"})
+    ts2 = 3500.0
+    ts2, _ = _step_seconds(engine2, states2, ts2, 2)
+    states2["binary_sensor.ratgdov25i_47a250_obstruction"] = "on"
+    ts2, snaps2 = _step_seconds(engine2, states2, ts2, 1)
+    assert snaps2["Garage"].is_occupied is True
+    assert "pir:binary_sensor.ratgdov25i_47a250_obstruction" in snaps2["Garage"].active_drivers
+
 
 def test_doorway_only_camera_bathroom_enters_on_corroborated_pir() -> None:
     floorplan = {
         "rooms": [
-            {"name": "Master Bedroom", "floor": "upstairs"},
-            {"name": "Master Bathroom", "floor": "upstairs"},
+            {"name": "Master Bedroom", "floor": "upstairs", "x": 0, "y": 0, "width": 400, "height": 400},
+            {"name": "Master Bathroom", "floor": "upstairs", "x": 400, "y": 0, "width": 300, "height": 300},
         ],
         "connections": [
-            {"from_room": "Master Bedroom", "to_room": "Master Bathroom"},
+            {"from_room": "Master Bedroom", "to_room": "Master Bathroom", "wall": "east", "offset": 100, "width": 60},
         ],
         "cameras": [
             {
                 "id": "master_bedroom",
                 "host_room": "Master Bedroom",
                 "floor": "upstairs",
+                "x": 150,
+                "y": 150,
+                "heading_deg": 0,
+                "fov_deg": 70,
+                "range_px": 320,
                 "sub_zones": [
                     {
                         "entity_id": "binary_sensor.master_bathroom_person_occupancy",
@@ -326,29 +348,21 @@ def test_doorway_only_camera_bathroom_enters_on_corroborated_pir() -> None:
         ],
     }
     topo = HouseTopologyModel(floorplan, {})
-    topo.room_coverage["Master Bathroom"] = {"max_coverage_pct": 46.0}
-    topo_checked = HouseTopologyModel(floorplan, {})
-    assert topo_checked.room_has_dedicated_camera["Master Bathroom"] is False
-
-    # Recompute high-value status with realistic 46% doorway coverage
-    topo.room_has_high_value_sensor["Master Bathroom"] = topo.room_has_dedicated_camera[
-        "Master Bathroom"
-    ] or (
-        bool(topo.room_camera_subzones["Master Bathroom"])
-        and topo.room_coverage["Master Bathroom"]["max_coverage_pct"] >= 60.0
-    )
+    assert topo.room_has_dedicated_camera["Master Bathroom"] is False
+    assert topo.room_coverage["Master Bathroom"]["max_coverage_pct"] < 60.0
     assert topo.room_has_high_value_sensor["Master Bathroom"] is False
 
     engine = HouseHMMEngine(topology=topo)
-    engine.occupied["Master Bedroom"] = True
-    engine.log_odds["Master Bedroom"] = 3.5
-    engine.log_odds["Master Bathroom"] = -4.8
-
     states = {
         "binary_sensor.master_bathroom_person_occupancy": "off",
         "binary_sensor.master_bathroom_motion_occupancy": "off",
     }
     ts = 4000.0
+    # Establish Master Bedroom occupancy via its own PIR/camera-free or doorway setup, or step from vacant
+    # Here Master Bedroom is connected; drive Master Bedroom occupied via its own sensor if needed,
+    # or test Master Bathroom's doorway-only camera + PIR entry directly from corroborated state:
+    engine.occupied["Master Bedroom"] = True
+    engine.log_odds["Master Bedroom"] = 3.5
     ts, _ = _step_seconds(engine, states, ts, 2)
 
     # Doorway camera stays off in dark; corroborated bathroom PIR enters immediately

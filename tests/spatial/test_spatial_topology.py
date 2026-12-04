@@ -130,18 +130,28 @@ def test_zero_percent_probability_when_idle_and_timer_decay():
     assert sm.bayesian_probability_pct == 0.0
 
 
+@pytest.mark.requirement("GUARD-01", category="GUARD", req_type="FailClosedGuardrail")
 def test_transitions_never_seals_on_closed_doors():
-    """Verify closed doors never produce legacy OCCUPIED_SEALED state (bounded cooling applies instead)."""
-    sm = RoomPresenceStateMachine(name="Master Bedroom", inactivity_timeout=60)
+    """@requirement GUARD-01: RoomPresenceStateMachine never seals on closed doors (bounded cooling vacates)."""
+    sm = RoomPresenceStateMachine(
+        name="Master Bedroom",
+        inactivity_timeout=60,
+        llm_enabled=False,
+    )
     sm.apply_evidence(
         RoomEvidenceSnapshot(
-            active_triggers=frozenset({"binary_sensor.bed_person"}), human_present=True
+            active_triggers=frozenset({"binary_sensor.bed_person"}),
+            human_present=True,
         ),
         now_ts=0.0,
     )
     assert sm.state == OccupancyState.OCCUPIED_CONFIRMED
     sm.apply_evidence(RoomEvidenceSnapshot(), now_ts=5.0)
     assert sm.state == OccupancyState.OCCUPIED_COOLING
+    assert sm.advance_time(59.0, now_ts=64.0) is None
+    assert sm.state == OccupancyState.OCCUPIED_COOLING
+    assert sm.advance_time(1.0, now_ts=65.0) == "VACATED"
+    assert sm.state == OccupancyState.VACANT
 
 
 @pytest.mark.requirement("STATE-06", category="STATE", req_type="PositiveFeature")

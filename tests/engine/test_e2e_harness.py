@@ -9,6 +9,7 @@ from tests.harness.scenario_runner import run_scenario
 
 
 @pytest.mark.requirement("GUARD-01", category="GUARD", req_type="FailClosedGuardrail")
+@pytest.mark.requirement("REPLAY-02", category="REPLAY", req_type="PositiveFeature")
 @pytest.mark.parametrize(
     ("inactivity_timeout", "max_hold_timeout", "threshold"),
     [

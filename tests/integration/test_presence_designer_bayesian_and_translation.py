@@ -308,7 +308,7 @@ async def test_probability_sensor_and_services(mock_hass):
         s for s in added_sensors if isinstance(s, OccupancyProbabilitySensor)
     )
     await prob_sensor.async_added_to_hass()
-    assert 0.0 <= float(prob_sensor.native_value) <= 100.0
+    assert float(prob_sensor.native_value) > 0.0
     assert prob_sensor.native_unit_of_measurement == "%"
     assert "inference_engine" in prob_sensor.extra_state_attributes
     assert "ha_bayesian_yaml" in prob_sensor.extra_state_attributes
@@ -319,7 +319,9 @@ async def test_probability_sensor_and_services(mock_hass):
         explain_call
     )
     assert "Office" in explain_res["rooms"]
-    assert 0.0 <= explain_res["rooms"]["Office"]["bayesian_probability_pct"] <= 100.0
+    assert explain_res["rooms"]["Office"]["bayesian_probability_pct"] == pytest.approx(
+        float(prob_sensor.native_value), abs=0.2
+    )
 
     # Test translate_config service (to_natural_language from entry)
     trans_nl_call = MagicMock(
@@ -411,3 +413,70 @@ async def test_llm_verifier_text_generation_and_ai_task(mock_hass):
         "binary_sensor.kitchen_island_person_occupancy"
     ]
     assert res["designer_config"]["boundary_entities"] == ["binary_sensor.kitchen_door"]
+
+
+@pytest.mark.requirement("LLM-01", category="LLM", req_type="PositiveFeature")
+@pytest.mark.asyncio
+async def test_llm_verifier_ai_task_text_generation(mock_hass):
+    """@requirement LLM-01: LLMVerifier.async_generate_text routes through homeassistant.components.ai_task."""
+    import sys
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    fake_ai_task = SimpleNamespace(
+        async_generate_data=AsyncMock(
+            return_value=SimpleNamespace(data='{"room_name": "Den", "mode": "open"}')
+        )
+    )
+    verifier = LLMVerifier(
+        hass=mock_hass,
+        provider_type=LLMProviderType.AI_TASK,
+        agent_id="ai_task.gemini",
+    )
+    with patch.dict(sys.modules, {"homeassistant.components.ai_task": fake_ai_task}):
+        out = await verifier.async_generate_text("System prompt", "User prompt")
+    assert '"room_name": "Den"' in out
+    fake_ai_task.async_generate_data.assert_awaited_once()
+
+
+@pytest.mark.requirement("LLM-02", category="LLM", req_type="PositiveFeature")
+@pytest.mark.asyncio
+async def test_config_translator_heuristic_and_json_extraction(mock_hass):
+    """@requirement LLM-02: config_translator extracts JSON, builds heuristic config, and translates NL."""
+    from custom_components.presence_detection_designer.llm.config_translator import (
+        _extract_json_dict,
+        _heuristic_config_from_entities,
+        async_translate_room_config,
+    )
+
+    assert _extract_json_dict("no json here") is None
+    assert _extract_json_dict("```json\n{\"room_name\": \"Den\"}\n```") == {"room_name": "Den"}
+
+    heur = _heuristic_config_from_entities(
+        "Den",
+        "Watch TV in the Den",
+        [
+            {"entity_id": "camera.den", "name": "Den Cam"},
+            {"entity_id": "binary_sensor.den_door", "name": "Den Door"},
+            {"entity_id": "binary_sensor.den_couch_person_occupancy", "name": "Couch"},
+            {"entity_id": "binary_sensor.den_motion", "name": "Den Motion"},
+            {"entity_id": "media_player.den_tv", "name": "Den TV"},
+        ],
+    )
+    assert heur["camera_entity"] == "camera.den"
+    assert heur["boundary_entities"] == ["binary_sensor.den_door"]
+    assert "binary_sensor.den_couch_person_occupancy" in heur["trigger_entities"]
+    assert "binary_sensor.den_motion" in heur["trigger_entities"]
+    assert heur["sustaining_conditions"][0]["entity_id"] == "media_player.den_tv"
+
+    verifier = LLMVerifier(hass=mock_hass, provider_type=LLMProviderType.VISION_API)
+    nl_res = await async_translate_room_config(
+        verifier,
+        direction="to_natural_language",
+        room_name="Den",
+        yaml_config=heur,
+        use_llm=False,
+    )
+    assert nl_res["direction"] == "to_natural_language"
+    assert "Den" in nl_res["natural_language_explanation"]
+    assert "platform: bayesian" in nl_res["ha_bayesian_yaml"]

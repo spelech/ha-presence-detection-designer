@@ -164,11 +164,14 @@ def _decode_response(resp: Any) -> dict[str, Any]:
     return json.loads(resp.text)
 
 
+@pytest.mark.requirement("MCP-02", category="MCP", req_type="PositiveFeature")
 @pytest.mark.asyncio
-async def test_mcp_02_protocol_initialize_list_and_call():
-    """MCP-02: JSON-RPC 2.0 initialize, ping, tools/list, tools/call, and error handling."""
+async def test_mcp_02_protocol_initialize_ping_and_list():
+    """@requirement MCP-02: JSON-RPC 2.0 initialize, notifications/initialized, ping, tools/list, and auth flag."""
     hass, _store, _coord = _build_env()
     view = PDDMCPView()
+    assert view.requires_auth is True
+    assert PDDDiagnosticsView.requires_auth is True
 
     init_resp = await view.post(
         _FakeRequest(hass, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
@@ -177,11 +180,29 @@ async def test_mcp_02_protocol_initialize_list_and_call():
     assert init_data["result"]["serverInfo"]["name"] == "presence-detection-designer"
     assert "tools" in init_data["result"]["capabilities"]
 
+    notif_resp = await view.post(
+        _FakeRequest(hass, {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}})
+    )
+    assert notif_resp.status == 202
+
+    ping_resp = await view.post(
+        _FakeRequest(hass, {"jsonrpc": "2.0", "id": 99, "method": "ping", "params": {}})
+    )
+    assert _decode_response(ping_resp)["result"] == {}
+
     list_resp = await view.post(
         _FakeRequest(hass, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
     )
     list_data = _decode_response(list_resp)
     assert len(list_data["result"]["tools"]) == len(MCP_TOOLS)
+
+
+@pytest.mark.requirement("MCP-02", category="MCP", req_type="PositiveFeature")
+@pytest.mark.asyncio
+async def test_mcp_02_tools_call_and_jsonrpc_error_boundaries():
+    """@requirement MCP-02: tools/call success, unknown tool, missing name, tool error, and malformed JSON."""
+    hass, _store, _coord = _build_env()
+    view = PDDMCPView()
 
     call_resp = await view.post(
         _FakeRequest(
@@ -214,10 +235,46 @@ async def test_mcp_02_protocol_initialize_list_and_call():
             },
         )
     )
-    unknown_data = _decode_response(unknown_resp)
-    assert unknown_data["error"]["code"] == -32601
+    assert _decode_response(unknown_resp)["error"]["code"] == -32601
+
+    missing_name_resp = await view.post(
+        _FakeRequest(
+            hass,
+            {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"arguments": {}}},
+        )
+    )
+    assert _decode_response(missing_name_resp)["error"]["code"] == -32602
+
+    tool_err_resp = await view.post(
+        _FakeRequest(
+            hass,
+            {
+                "jsonrpc": "2.0",
+                "id": 6,
+                "method": "tools/call",
+                "params": {"name": "pdd_explain_room", "arguments": {"room_name": "NoSuchRoom"}},
+            },
+        )
+    )
+    assert _decode_response(tool_err_resp)["result"]["isError"] is True
+
+    # Malformed JSON -> -32700, status 400
+    class _BadJsonReq(_FakeRequest):
+        async def json(self):
+            raise ValueError("bad json")
+
+    bad_json_resp = await view.post(_BadJsonReq(hass))
+    assert bad_json_resp.status == 400
+    assert _decode_response(bad_json_resp)["error"]["code"] == -32700
+
+    # Non-dict JSON body -> -32600, status 400
+    non_dict_resp = await view.post(_FakeRequest(hass, ["not", "a", "dict"]))
+    assert non_dict_resp.status == 400
+    assert _decode_response(non_dict_resp)["error"]["code"] == -32600
 
 
+@pytest.mark.requirement("MCP-01", category="MCP", req_type="PositiveFeature")
+@pytest.mark.requirement("MCP-03", category="MCP", req_type="FailClosedGuardrail")
 @pytest.mark.asyncio
 async def test_mcp_01_and_03_rest_parity_and_readonly_safety():
     """MCP-01 & MCP-03: REST /diagnostics matches MCP diagnostics and never mutates auto-guest timers."""
@@ -248,6 +305,7 @@ async def test_mcp_01_and_03_rest_parity_and_readonly_safety():
     assert "Family Room" in store.resident_resolver._away_cam_sustained_since
 
 
+@pytest.mark.requirement("MCP-04", category="MCP", req_type="PositiveFeature")
 @pytest.mark.asyncio
 async def test_mcp_04_controls_and_usage_telemetry():
     """MCP-04: Control tools work through shared service and telemetry tracks calls & errors."""

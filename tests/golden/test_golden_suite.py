@@ -15,6 +15,8 @@ from .scenarios import GOLDEN_SCENARIOS, GoldenScenario
 from .scorecard import GoldenScorecard, evaluate_golden_run
 from .signal_layers import LayeredSignalGenerator
 
+pytestmark = pytest.mark.requirement("REPLAY-03", category="REPLAY", req_type="PositiveFeature")
+
 
 async def execute_golden_scenario(
     scenario: GoldenScenario,

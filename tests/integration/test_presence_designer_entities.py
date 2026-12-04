@@ -71,6 +71,8 @@ def test_coordinator_init(mock_hass, sample_config):
 
 
 @pytest.mark.requirement("ENTITY-01", category="ENTITY", req_type="PositiveFeature")
+@pytest.mark.requirement("ENTITY-02", category="ENTITY", req_type="PositiveFeature")
+@pytest.mark.requirement("ENTITY-03", category="ENTITY", req_type="PositiveFeature")
 def test_entities_mapping(mock_hass, sample_config):
     """Test binary_sensor, button, and switch bindings."""
     coord = RoomPresenceCoordinator(mock_hass, "entry_123", sample_config)
@@ -116,6 +118,7 @@ async def test_switch_override_toggle(mock_hass, sample_config):
     assert sensor.is_on is False
 
 
+@pytest.mark.requirement("ENTITY-04", category="ENTITY", req_type="PositiveFeature")
 @pytest.mark.asyncio
 async def test_component_lifecycle_and_services(mock_hass, sample_config):
     """Test async_setup, services, async_setup_entry, and unload."""

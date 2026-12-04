@@ -7,6 +7,8 @@ import uuid
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
+
 from custom_components.presence_detection_designer.spatial.ble_calibration import (
     NormalizedAdvert,
     list_scanner_adapters,
@@ -32,6 +34,11 @@ from custom_components.presence_detection_designer.spatial.ble_scanner_hub impor
 from custom_components.presence_detection_designer.spatial.spatial_topology import (
     get_default_floorplan,
 )
+
+pytestmark = [
+    pytest.mark.requirement("BLE-01", category="BLE", req_type="PositiveFeature"),
+    pytest.mark.requirement("BLE-02", category="BLE", req_type="PositiveFeature"),
+]
 
 
 def _make_ibeacon_mfr(beacon_uuid: str, major: int, minor: int) -> dict[int, bytes]:
@@ -200,7 +207,6 @@ def test_native_ble_hub_auto_discovers_private_ble_and_feeds_ekf(monkeypatch):
 def test_legacy_bermuda_ble_tracker_migrates_seamlessly_to_private_ble_device(monkeypatch):
     """Existing `.storage` ble_trackers=['sensor.resident_a_phone_ble_area'] resolves via friendly name."""
     import base64
-
     irk_bytes = bytes.fromhex("00112233445566778899aabbccddeeff")
     irk_b64 = base64.b64encode(irk_bytes).decode("ascii")
     rpa_phone = "52:aa:bb:cc:dd:ee"

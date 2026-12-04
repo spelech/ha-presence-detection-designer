@@ -12,6 +12,8 @@ from custom_components.presence_detection_designer.store import DEFAULT_GLOBAL_S
 from tests.golden.floorplan_snapshot import HOUSE_ROOM_CONFIGS, load_golden_floorplan
 from tests.harness.virtual_ha import VirtualHAHarness
 
+pytestmark = pytest.mark.requirement("HMM-11", category="HMM", req_type="PositiveFeature")
+
 
 def test_default_global_settings_use_coupled_hmm() -> None:
     """Production defaults must activate the Coupled Log-Odds HMM with normalized 60%/50% bands."""
@@ -177,7 +179,6 @@ def test_ekf_stationary_hold_prevents_sleeping_bedroom_clear_and_releases_on_oth
         HouseHMMEngine,
         HouseTopologyModel,
     )
-
     fp = load_golden_floorplan()
     room_cfgs = {r["room_name"]: r for r in HOUSE_ROOM_CONFIGS}
     topology = HouseTopologyModel(fp, room_cfgs)
