@@ -273,20 +273,9 @@ class ResidentPresenceResolver:
                 linked_ble_trackers=tuple(linked_ble),
                 secondary_trackers=tuple(secondary_trackers),
             )
-        if p_kind == "away":
-            return ResidentStatus(
-                person_entity_id=person_eid,
-                name=name,
-                status="away",
-                zone=None,
-                ble_eligible=False,
-                reason=f"{person_eid}=not_home",
-                primary_trackers=tuple(primary_trackers),
-                linked_ble_trackers=tuple(linked_ble),
-                secondary_trackers=tuple(secondary_trackers),
-            )
 
-        # 2) Person state is unknown/unavailable -> inspect primary non-BLE trackers
+        # 2) Inspect primary non-BLE trackers (GPS/Wi-Fi) — any primary tracker at home
+        # overrides a bare `not_home` GPS blip (not contradicted by a named away zone).
         primary_away_reason: str | None = None
         primary_away_zone: str | None = None
         primary_away_kind: str | None = None
@@ -311,6 +300,19 @@ class ResidentPresenceResolver:
                 primary_away_kind = t_kind
                 primary_away_zone = t_zone
                 primary_away_reason = f"{pt}={t_zone or 'not_home'}"
+
+        if p_kind == "away":
+            return ResidentStatus(
+                person_entity_id=person_eid,
+                name=name,
+                status="away",
+                zone=None,
+                ble_eligible=False,
+                reason=f"{person_eid}=not_home",
+                primary_trackers=tuple(primary_trackers),
+                linked_ble_trackers=tuple(linked_ble),
+                secondary_trackers=tuple(secondary_trackers),
+            )
 
         if primary_away_kind is not None and primary_away_reason is not None:
             return ResidentStatus(
@@ -416,6 +418,7 @@ class ResidentPresenceResolver:
         occupied_rooms: Iterable[str] = (),
         camera_confirmed_rooms: Iterable[str] = (),
         ble_hub: Any = None,
+        update_auto_guest: bool = True,
     ) -> HousePresenceContext:
         """Resolve all residents, BLE tracker eligibility, and house/auto-guest mode."""
         gs = global_settings if isinstance(global_settings, dict) else {}
@@ -443,13 +446,16 @@ class ResidentPresenceResolver:
         any_home = any(r.is_home for r in residents.values())
         all_away = bool(residents) and all(r.is_definitively_away for r in residents.values())
 
-        auto_guest = self._update_auto_guest(
-            now_ts=now_ts,
-            all_residents_away=all_away,
-            auto_guest_enabled=auto_guest_enabled,
-            occupied_rooms=occupied_rooms,
-            camera_confirmed_rooms=camera_confirmed_rooms,
-        )
+        if update_auto_guest:
+            auto_guest = self._update_auto_guest(
+                now_ts=now_ts,
+                all_residents_away=all_away,
+                auto_guest_enabled=auto_guest_enabled and not manual_guest,
+                occupied_rooms=occupied_rooms,
+                camera_confirmed_rooms=camera_confirmed_rooms,
+            )
+        else:
+            auto_guest = bool(self._auto_guest_active and all_away and auto_guest_enabled and not manual_guest)
         effective_guest = manual_guest or auto_guest
 
         if effective_guest:

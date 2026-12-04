@@ -251,15 +251,14 @@ class BLEKalmanTracker:
         self.last_rejected_outliers = 0
         if not on_floor:
             if self.initialized:
+                ref_ts = self.last_ble_ts if self.last_ble_ts is not None else self.last_ts
                 self.predict(now_ts)
-                if (
-                    self.last_ble_ts is not None
-                    and (float(now_ts) - self.last_ble_ts) > self.cfg.max_unseen_ble_sec
-                ):
+                if ref_ts is not None and (float(now_ts) - ref_ts) > self.cfg.max_unseen_ble_sec:
                     self.reset()
             return
 
-        self.last_ble_ts = float(now_ts)
+        freshest_age = min(max(0.0, m.age_sec) for m in on_floor)
+        self.last_ble_ts = float(now_ts) - freshest_age
 
         if not self.initialized:
             # Cold-start: inverse-distance-squared weighted centroid of closest proxies on floor

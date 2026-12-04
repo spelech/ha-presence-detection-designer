@@ -352,12 +352,8 @@ def active_ble_resident_count(tracker: Any) -> int:
     # PERSON-01: defer to single-owner ResidentPresenceResolver when available
     from .resident_presence import HousePresenceContext
 
-    resolver = getattr(store, "resident_resolver", None) if store is not None else None
-    house_ctx = getattr(resolver, "last_context", None) if resolver is not None else None
-    if isinstance(house_ctx, HousePresenceContext) and house_ctx.residents:
-        return sum(1 for r in house_ctx.residents.values() if r.is_home)
-
     ekf_mgr = getattr(store, "ekf_manager", None) if store is not None else None
+    ekf_active = 0
     if ekf_mgr is not None and getattr(ekf_mgr, "trackers", None):
         ekf_active = sum(
             1
@@ -365,8 +361,17 @@ def active_ble_resident_count(tracker: Any) -> int:
             if getattr(ekf, "initialized", False)
             and int(getattr(ekf, "last_active_proxies", 0) or 0) > 0
         )
-        if ekf_active > 0:
-            return ekf_active
+
+    resolver = getattr(store, "resident_resolver", None) if store is not None else None
+    house_ctx = getattr(resolver, "last_context", None) if resolver is not None else None
+    if isinstance(house_ctx, HousePresenceContext) and house_ctx.residents:
+        if house_ctx.all_residents_away:
+            return 0
+        home_count = sum(1 for r in house_ctx.residents.values() if r.is_home)
+        return max(home_count, ekf_active)
+
+    if ekf_active > 0:
+        return ekf_active
 
     states_obj = getattr(hass, "states", None) if hass else None
     if states_obj is None or not callable(getattr(states_obj, "get", None)):

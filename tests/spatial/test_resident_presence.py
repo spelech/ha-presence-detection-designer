@@ -436,3 +436,172 @@ def test_regression_2026_12_03_master_bedroom_does_not_latch_while_at_work():
     assert resolver.last_context is not None
     assert resolver.last_context.auto_guest_active is False
     assert resolver.last_context.house_mode == "vacant"
+
+
+def test_review_fixes_readonly_poll_multi_room_and_resident_return():
+    """Verify read-only UI polls do not clobber auto-guest timers, multi-room triggers, and return clears."""
+    away_hass = _FakeHass(
+        [
+            _FakeState(
+                "person.steve",
+                "McMaster-Carr",
+                {"device_trackers": ["device_tracker.steve_s_phone"]},
+            ),
+        ]
+    )
+    resolver = ResidentPresenceResolver(
+        camera_sustain_sec=30.0,
+        multi_room_window_sec=300.0,
+        vacant_clear_sec=180.0,
+    )
+
+    # Start camera sustain at t=1000
+    ctx = resolver.evaluate(
+        away_hass, {}, now_ts=1000.0, occupied_rooms=["Family Room"], camera_confirmed_rooms=["Family Room"]
+    )
+    assert ctx.auto_guest_active is False
+
+    # Read-only UI poll (update_auto_guest=False) with empty rooms must NOT wipe sustain timer
+    poll_ctx = resolver.evaluate(away_hass, {}, now_ts=1015.0, update_auto_guest=False)
+    assert poll_ctx.auto_guest_active is False
+
+    # At t=1035, camera sustain reaches 35s -> auto-Guest Mode activates
+    ctx = resolver.evaluate(
+        away_hass, {}, now_ts=1035.0, occupied_rooms=["Family Room"], camera_confirmed_rooms=["Family Room"]
+    )
+    assert ctx.auto_guest_active is True
+
+    # Resident returns home -> auto-Guest Mode clears immediately
+    home_hass = _FakeHass(
+        [
+            _FakeState(
+                "person.steve",
+                "home",
+                {"device_trackers": ["device_tracker.steve_s_phone"]},
+            ),
+        ]
+    )
+    ctx = resolver.evaluate(
+        home_hass, {}, now_ts=1040.0, occupied_rooms=["Family Room"], camera_confirmed_rooms=["Family Room"]
+    )
+    assert ctx.auto_guest_active is False
+    assert ctx.house_mode == "resident_home"
+
+    # Multi-room activity (2 distinct rooms within 300s) triggers auto-Guest Mode without 30s camera sustain
+    ctx = resolver.evaluate(away_hass, {}, now_ts=2000.0, occupied_rooms=["Family Room"])
+    assert ctx.auto_guest_active is False
+    ctx = resolver.evaluate(away_hass, {}, now_ts=2010.0, occupied_rooms=["Kitchen"])
+    assert ctx.auto_guest_active is True
+    assert ctx.house_mode == "guest"
+
+
+def test_review_fix_ble_hub_keeps_fresh_rpa_when_stale_mac_seen_first():
+    """Critical #3: Stale rotated RPA MAC (>75s) must not block a fresh MAC on the same proxy."""
+    from types import SimpleNamespace
+
+    from custom_components.presence_detection_designer.spatial.ble_scanner_hub import (
+        NativeBLEScannerHub,
+    )
+
+    fp = {
+        "ble_proxies": [
+            {
+                "id": "upstairs_proxy",
+                "name": "Upstairs Proxy",
+                "scanner_source": "AA:BB:CC:DD:EE:01",
+                "floor": "upstairs",
+                "x": 200.0,
+                "y": 150.0,
+            }
+        ]
+    }
+    hub = NativeBLEScannerHub()
+    # Register two static MACs mapped to the same tracker ID to simulate rotated RPA order
+    hub.resolver.register_static_mac("tracker_steve", "11:22:33:44:55:01")
+    hub.resolver.register_static_mac("tracker_steve", "11:22:33:44:55:02")
+
+    scanner = SimpleNamespace(
+        source="AA:BB:CC:DD:EE:01",
+        name="Upstairs Proxy",
+        discovered_devices_and_advertisement_data={
+            # Stale MAC iterated FIRST (120s old > 75s)
+            "11:22:33:44:55:01": (
+                SimpleNamespace(address="11:22:33:44:55:01"),
+                SimpleNamespace(rssi=-65, manufacturer_data={}),
+            ),
+            # Fresh MAC iterated SECOND (2s old <= 75s)
+            "11:22:33:44:55:02": (
+                SimpleNamespace(address="11:22:33:44:55:02"),
+                SimpleNamespace(rssi=-60, manufacturer_data={}),
+            ),
+        },
+        discovered_device_timestamps={
+            "11:22:33:44:55:01": 880.0,
+            "11:22:33:44:55:02": 998.0,
+        },
+    )
+
+    _active, ranges_by_tracker = hub.collect_proxy_ranges(
+        None,
+        fp,
+        now_ts=1000.0,
+        tracker_specs=["tracker_steve"],
+        scanners_override=[scanner],
+        now_mono_override=1000.0,
+        max_ble_age_sec=75.0,
+    )
+    assert len(ranges_by_tracker["tracker_steve"]) == 1
+    assert ranges_by_tracker["tracker_steve"][0].age_sec == 2.0
+
+
+def test_review_fix_perimeter_reconciliation_exits_auto_guest_on_resident_return():
+    """Critical #2: Perimeter mode transitions guest -> occupied when resident returns home."""
+    from unittest.mock import MagicMock
+
+    from custom_components.presence_detection_designer.const import DATA_STORE, DOMAIN
+    from custom_components.presence_detection_designer.spatial.house_perimeter import (
+        HousePerimeterTracker,
+    )
+
+    resolver = ResidentPresenceResolver()
+    store = MagicMock()
+    store.global_settings = {"guest_mode_enabled": False, "stale_count_timeout": 900}
+    store.resident_resolver = resolver
+    store.ekf_manager = HouseEKFManager()
+
+    away_hass = MagicMock()
+    away_hass.data = {DOMAIN: {DATA_STORE: store}}
+    away_hass.states = _FakeStates(
+        [
+            _FakeState(
+                "person.steve",
+                "McMaster-Carr",
+                {"device_trackers": ["device_tracker.steve_s_phone"]},
+            )
+        ]
+    )
+    # Trigger auto-Guest Mode via 2 rooms
+    resolver.evaluate(away_hass, store.global_settings, now_ts=1000.0, occupied_rooms=["Family Room"])
+    resolver.evaluate(away_hass, store.global_settings, now_ts=1005.0, occupied_rooms=["Kitchen"])
+    assert resolver.last_context is not None and resolver.last_context.auto_guest_active is True
+
+    tracker = HousePerimeterTracker(away_hass)
+    tracker.reconcile_headcount(now_ts=1006.0, occupied_room_names=["Kitchen"], force=True)
+    assert tracker.state.mode == "guest"
+
+    # Now Steve returns home -> auto_guest_active clears -> perimeter mode must return to "occupied"
+    away_hass.states = _FakeStates(
+        [
+            _FakeState(
+                "person.steve",
+                "home",
+                {"device_trackers": ["device_tracker.steve_s_phone"]},
+            )
+        ]
+    )
+    resolver.evaluate(away_hass, store.global_settings, now_ts=1100.0, occupied_rooms=["Kitchen"])
+    assert resolver.last_context.auto_guest_active is False
+
+    tracker.reconcile_headcount(now_ts=1101.0, occupied_room_names=["Kitchen"], force=True)
+    assert tracker.state.mode == "occupied"
+    assert tracker.state.count == 1

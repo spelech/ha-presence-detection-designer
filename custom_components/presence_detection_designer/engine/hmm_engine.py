@@ -415,13 +415,6 @@ class HouseHMMEngine:
             ecobee_on = any(states.get(eid) == "on" for eid in topo.room_ecobee_motion[r]) or any(
                 states.get(eid) == "on" for eid in topo.room_ecobee_occupancy[r]
             )
-            ekf_confirming = p_ekf_r >= 0.40 and ekf_conf >= 0.25
-            other_room_active = any(
-                cam_active_room.get(other, False)
-                or (now_ts - self.last_fresh_trigger_ts[other]) <= 60.0
-                for other in rooms
-                if other != r
-            )
             max_ekf_hold = float(
                 p.get(
                     "max_ekf_sleep_hold_sec" if r in SLEEP_ROOMS else "max_ekf_hold_sec",
@@ -429,6 +422,13 @@ class HouseHMMEngine:
                 )
             )
             ekf_hold_within_ttl = (now_ts - self.last_human_phys_ts[r]) <= max_ekf_hold
+            ekf_confirming = p_ekf_r >= 0.40 and ekf_conf >= 0.25 and ekf_hold_within_ttl
+            other_room_active = any(
+                cam_active_room.get(other, False)
+                or (now_ts - self.last_fresh_trigger_ts[other]) <= 60.0
+                for other in rooms
+                if other != r
+            )
             ekf_stationary_hold = (
                 self.occupied[r]
                 and r not in TRANSIT_ROOMS
@@ -502,14 +502,14 @@ class HouseHMMEngine:
 
             if ekf_init:
                 signed = (2.0 * p_ekf_r - 1.0) * ekf_conf
-                if signed > 0.0 and not ekf_hold_within_ttl:
+                if signed > 0.0 and self.occupied[r] and not ekf_hold_within_ttl:
                     signed = 0.0
                 elif signed < 0.0 and dead_end_hold:
                     signed = 0.0
                 elif signed < 0.0 and (cam_active_room[r] or sust):
                     signed *= 0.12
                 cur_l += ekf_gain * signed * dt
-                if p_ekf_r >= 0.35 and ekf_hold_within_ttl:
+                if p_ekf_r >= 0.35 and (not self.occupied[r] or ekf_hold_within_ttl):
                     active_drivers[r].append(f"ekf:{round(p_ekf_r * 100)}%")
 
             cur_l = max(_L_MIN, min(_L_MAX, cur_l))

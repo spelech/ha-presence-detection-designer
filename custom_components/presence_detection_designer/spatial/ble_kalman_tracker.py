@@ -198,19 +198,34 @@ def update_house_ekf_from_hass(
     if not fp.get("rooms"):
         return {}
 
-    # PERSON-02: immediately reset any existing EKF tracks marked ineligible by ResidentPresenceResolver
-    if house_context is not None and callable(
-        getattr(house_context, "is_ble_tracker_eligible", None)
-    ):
-        for existing_eid, tr_obj in list(ekf_manager.trackers.items()):
-            eligible, _reason = house_context.is_ble_tracker_eligible(existing_eid)
-            if not eligible and tr_obj.initialized:
-                tr_obj.reset()
+    from .resident_presence import HousePresenceContext
 
+    ctx = house_context if isinstance(house_context, HousePresenceContext) else None
     hub = ble_hub if ble_hub is not None else getattr(ekf_manager, "_ble_hub", None)
     if hub is None:
         hub = NativeBLEScannerHub()
         ekf_manager._ble_hub = hub  # type: ignore[attr-defined]
+
+    def _is_eligible(tid: str) -> bool:
+        if ctx is None:
+            return True
+        ok, _ = ctx.is_ble_tracker_eligible(tid)
+        if not ok:
+            return False
+        resolver = getattr(hub, "resolver", None)
+        if resolver is not None and callable(getattr(resolver, "resolve_alias", None)):
+            canonical = resolver.resolve_alias(tid)
+            if canonical and canonical != tid:
+                ok_alias, _ = ctx.is_ble_tracker_eligible(canonical)
+                if not ok_alias:
+                    return False
+        return True
+
+    # PERSON-02: immediately reset any existing EKF tracks marked ineligible by ResidentPresenceResolver
+    if ctx is not None:
+        for existing_eid, tr_obj in list(ekf_manager.trackers.items()):
+            if not _is_eligible(existing_eid) and tr_obj.initialized:
+                tr_obj.reset()
 
     # Single-pass native BLE ingestion when no custom provider override is supplied
     native_ranges_by_tracker: dict[str, list[BLERangeMeasurement]] = {}
@@ -313,15 +328,11 @@ def update_house_ekf_from_hass(
         eid_str = str(ble_eid).strip()
         if not eid_str:
             continue
-        if house_context is not None and callable(
-            getattr(house_context, "is_ble_tracker_eligible", None)
-        ):
-            eligible, _reason = house_context.is_ble_tracker_eligible(eid_str)
-            if not eligible:
-                tr_obj = ekf_manager.get_tracker(eid_str)
-                if tr_obj.initialized:
-                    tr_obj.reset()
-                continue
+        if not _is_eligible(eid_str):
+            tr_obj = ekf_manager.get_tracker(eid_str)
+            if tr_obj.initialized:
+                tr_obj.reset()
+            continue
         if callable(ble_ranges_provider):
             ranges = list(ble_ranges_provider(eid_str, fp, now_ts) or [])
         else:

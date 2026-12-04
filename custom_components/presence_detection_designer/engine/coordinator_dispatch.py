@@ -98,7 +98,12 @@ def evaluate_coordinator_hmm(coord: Any, *, now_ts: float | None = None) -> Any:
     hmm = store.get_or_create_hmm_engine(fp, room_configs)
 
     # Single-owner cross-domain resident/location resolution (PERSON-01..PERSON-03)
+    from ..spatial.resident_presence import HousePresenceContext
+
     house_context = None
+    ble_hub = getattr(store, "ble_hub", None)
+    if ble_hub is not None and callable(getattr(ble_hub, "sync_trackers", None)):
+        ble_hub.sync_trackers(coord.hass, list(gs.get("ble_trackers") or []))
     resident_resolver = getattr(store, "resident_resolver", None)
     if resident_resolver is not None and callable(getattr(resident_resolver, "evaluate", None)):
         occ_rooms = [
@@ -117,15 +122,17 @@ def evaluate_coordinator_hmm(coord: Any, *, now_ts: float | None = None) -> Any:
                 )
             )
         ]
-        house_context = resident_resolver.evaluate(
+        raw_ctx = resident_resolver.evaluate(
             coord.hass,
             gs,
             now_ts=ts,
             occupied_rooms=occ_rooms,
             camera_confirmed_rooms=cam_rooms,
-            ble_hub=getattr(store, "ble_hub", None),
+            ble_hub=ble_hub,
         )
-        guest_mode_enabled = bool(house_context.effective_guest_mode)
+        if isinstance(raw_ctx, HousePresenceContext):
+            house_context = raw_ctx
+            guest_mode_enabled = bool(house_context.effective_guest_mode)
 
     # Update house EKF tracks once per second bucket
     ekf_tracks: dict[str, dict[str, Any]] = {}
