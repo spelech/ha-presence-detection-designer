@@ -22,6 +22,7 @@ Requirement identifiers use `<CATEGORY>-<NN>` format (`SPATIAL-01`, `STATE-01`, 
 | **`STATE`** | `transitions` (`HierarchicalGraphMachine`) room lifecycle, event-driven timers, Mermaid export, audit log | `PositiveFeature` / `FailClosedGuardrail` |
 | **`GUARD`** | Bounded liveness (no stuck rooms, including EKF/HMM), pet exclusion, override isolation, decoupled headcount | `FailClosedGuardrail` |
 | **`PERSON`** | Single-owner resident/location resolver (`person.*`, HA zones, GPS/Wi-Fi, linked BLE, secondary corroborators, auto-Guest Mode) | `PositiveFeature` / `FailClosedGuardrail` |
+| **`MCP`** | Shared service layer, native Streamable HTTP MCP endpoint (`/api/presence_detection_designer/mcp`), REST parity, and usage telemetry | `PositiveFeature` / `FailClosedGuardrail` |
 | **`PIR`** | *(Phase 2)* PIR false-positive gating (`candidate` state), camera & time-history corroboration | `PositiveFeature` / `FailClosedGuardrail` |
 | **`ENTITY`** | Home Assistant `binary_sensor` occupancy output, automation attributes, switches/buttons/services | `PositiveFeature` / `FailClosedGuardrail` |
 | **`REPLAY`** | Deterministic historical/synthetic replay harness and boundary/disturbance sweeps | `PositiveFeature` |
@@ -65,6 +66,10 @@ Requirement identifiers use `<CATEGORY>-<NN>` format (`SPATIAL-01`, `STATE-01`, 
 | **`NOTIFY-01`** | `NOTIFY` | `PositiveFeature` | **Slack Transition Driver Attribution** | Room transitions dispatch Slack notifications referencing the `transitions` trigger, source/dest state, and primary evidence driver. | `tests/test_presence_designer_coordinator_notifications.py` |
 | **`UI-01`** | `UI` | `PositiveFeature` | **Live State Diagram & Fired-Transition View** | PDD panel renders the `transitions` Mermaid state diagram per room, highlights the active state and last transition, and shows the guard audit feed. | `tests/test_views.py` + UI audit |
 | **`UI-02`** | `UI` | `PositiveFeature` | **Reworked Automations UI** | Automations UI consumes `binary_sensor.<room>_presence` and new `transitions` state attributes cleanly without legacy `box_state` coupling. | UI / Playwright layout audit |
+| **`MCP-01`** | `MCP` | `PositiveFeature` | **Shared Service Layer & REST Parity** | `pdd_service_read.py` and `pdd_service_control.py` back both `/api/presence_detection_designer/mcp` and `/api/presence_detection_designer/diagnostics` with identical payloads. | `tests/api/test_mcp_and_service.py` |
+| **`MCP-02`** | `MCP` | `PositiveFeature` | **Native Streamable HTTP MCP Endpoint** | `/api/presence_detection_designer/mcp` (`requires_auth=True`) implements MCP JSON-RPC 2.0 (`initialize`, `ping`, `tools/list`, `tools/call`) with zero external pip dependencies. | `tests/api/test_mcp_and_service.py` |
+| **`MCP-03`** | `MCP` | `FailClosedGuardrail` | **Read-Only Diagnostics Safety** | Read-only diagnostic MCP/REST endpoints never mutate `ResidentPresenceResolver` auto-Guest Mode timers (`update_auto_guest=False`) or room state machines. | `tests/api/test_mcp_and_service.py` |
+| **`MCP-04`** | `MCP` | `PositiveFeature` | **MCP Tool Usage Telemetry** | Every MCP `tools/call` records call count, error count, duration, and bounded recent-call history persisted in `.storage` and readable via `pdd_get_mcp_telemetry` and `/diagnostics`. | `tests/api/test_mcp_and_service.py` |
 
 ---
 

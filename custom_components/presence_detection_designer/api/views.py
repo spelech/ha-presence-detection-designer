@@ -469,6 +469,8 @@ def async_register_views(hass: Any) -> None:
     """Register all HTTP API views for Presence Detection Designer once."""
     if not hass or not hasattr(hass, "http") or not hasattr(hass.http, "register_view"):
         return
+    from .mcp_view import PDDDiagnosticsView, PDDMCPView
+
     for view_cls in (
         PDDOverviewView,
         PDDRoomConfigView,
@@ -485,5 +487,7 @@ def async_register_views(hass: Any) -> None:
         PDDCameraAlignView,
         PDDNotificationTestView,
         PDDTimelineReconstructionView,
+        PDDDiagnosticsView,
+        PDDMCPView,
     ):
         hass.http.register_view(view_cls())
