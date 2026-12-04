@@ -219,3 +219,46 @@ async def test_hmm05_tentative_entry_fast_self_correction_and_entity_attributes(
         assert fr_bin.extra_state_attributes["entry_confirmed"] is True
         assert fr_bin.extra_state_attributes["fast_correction_clear"] is False
         assert fr_bin.extra_state_attributes["recommended_off_delay_sec"] is None
+
+
+def test_hmm06_tier2_edge_vision_corroboration_spillover_guard_and_vlm_escalation() -> None:
+    """HMM-06: Tier-2 Tapo edge vision guards spillover, confirms tentative entries, and escalates VLM."""
+    fp = get_default_floorplan()
+    # Attach Tapo person detection to Family Room (spills_into Kitchen/Front Entry)
+    # and Storage Room (spills_into == [])
+    for cam in fp.get("cameras") or []:
+        if cam.get("host_room") == "Family Room":
+            cam["edge_vision_entities"] = ["binary_sensor.family_room_camera_person_detection"]
+        elif cam.get("host_room") == "Storage Room":
+            cam["edge_vision_entities"] = ["binary_sensor.storage_area_camera_person_detection"]
+
+    cfgs = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
+    topo = HouseTopologyModel(fp, cfgs)
+    engine = HouseHMMEngine(topology=topo)
+
+    # 1) Spilling whole-frame Tapo camera in Family Room CANNOT solo-trigger a vacant room
+    states = {"binary_sensor.family_room_camera_person_detection": "on"}
+    ts, snaps = _step_seconds(engine, states, 5000.0, 5)
+    assert snaps["Family Room"].is_occupied is False
+    assert snaps["Family Room"].edge_vision_active is False
+
+    # 2) With local PIR active, Tier-2 Tapo corroborates & confirms Family Room entry
+    states["binary_sensor.family_room_motion_occupancy"] = "on"
+    ts, snaps = _step_seconds(engine, states, ts, 2)
+    assert snaps["Family Room"].is_occupied is True
+    assert snaps["Family Room"].edge_vision_active is True
+    assert snaps["Family Room"].entry_confirmed is True
+
+    # 3) Tier-2 active while Tier-1 Frigate subzones stay clear in [20%, 80%) escalates VLM rapidly
+    states["binary_sensor.family_room_motion_occupancy"] = "off"
+    engine.log_odds["Family Room"] = 0.0  # 50% ambiguous
+    ts, snaps = _step_seconds(engine, states, ts, 3)
+    assert snaps["Family Room"].edge_vision_active is True
+    assert snaps["Family Room"].llm_ambiguity_active is True
+    assert snaps["Family Room"].vlm_escalation_reason == "tier2_disagrees_with_frigate"
+
+    # 4) Dedicated non-spilling Tapo camera (Storage Room) CAN boost & occupy without PIR
+    states = {"binary_sensor.storage_area_camera_person_detection": "on"}
+    ts, snaps = _step_seconds(engine, states, ts, 4)
+    assert snaps["Storage Room"].edge_vision_active is True
+    assert snaps["Storage Room"].is_occupied is True

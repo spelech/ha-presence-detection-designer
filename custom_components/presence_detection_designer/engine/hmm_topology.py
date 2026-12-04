@@ -8,9 +8,9 @@ Key properties:
 - Physical sensor conditioning: shade settling gate, pet exclusion, raycast PIR spillover
   attenuation, exponential PIR latch decay, clear-camera negative space, and bounded seals.
 - Supporting-only 2D+Floor EKF continuous drift with GUARD-02 cap (BLE never solo-triggers).
-- Schmitt hysteresis output control (theta_enter=0.614, theta_clear=0.506, min-dwell >= 3s).
-- Calibrated probability P_r(t) = sigmoid(L_r(t)) + per-room spillover-aware automation
-  confidence thresholds and Vision-LLM [0.35, 0.70] ambiguity-band escalation flags.
+- Schmitt hysteresis output control (theta_enter=0.60, theta_clear=0.50, min-dwell >= 3s).
+- Calibrated probability P_r(t) = sigmoid(L_r(t)) + normalized semantic threshold bands
+  (20% / 40% / 50% / 60% / 70% / 80%) and Tier-2 Edge Vision (Tapo) corroboration & VLM escalation.
 """
 
 from __future__ import annotations
@@ -50,7 +50,24 @@ _L_MIN = -4.8
 _L_MAX = 4.6
 _L_PRIOR = -2.44235  # logit(0.08)
 
-# Winning B_Coupled_HMM_ref_04 hyperparameters from held-out validation (37/48, 12s FP, 2 flaps)
+# Normalized semantic probability & EKF threshold bands
+THETA_ENTER_DEFAULT = 0.60  # 60%: standard occupancy entry
+THETA_CLEAR_DEFAULT = 0.50  # 50%: standard occupancy clear
+HYSTERESIS_GAP_DEFAULT = 0.10  # 10%: enter - clear hysteresis gap
+
+CONFIDENCE_LOW = 0.20  # 20%: low confidence floor
+CONFIDENCE_AMBIGUOUS_LOW = 0.40  # 40%: lower bound of ambiguity band
+CONFIDENCE_OCCUPIED = 0.60  # 60%: occupied confidence tier (matches theta_enter)
+CONFIDENCE_HIGH = 0.80  # 80%: high confidence tier
+
+LIGHTING_THRESHOLD_MODERATE_SPILL = 0.70  # 70%: non-open-plan >= 8% spillover
+LIGHTING_THRESHOLD_HIGH_SPILL = 0.80  # 80%: non-open-plan >= 20% spillover
+
+EKF_WEAK_THRESHOLD = 0.20  # 20%: weak EKF corroboration / pet guard / handoff
+EKF_CONFIRMED_THRESHOLD = 0.50  # 50%: room confirmed (entry_confirmed, walk-by bypass, shade)
+EKF_LOCKED_THRESHOLD = 0.70  # 70%: stationary sleep/desk hold lock
+
+# Production Coupled Log-Odds HMM hyperparameters with normalized 60% / 50% hysteresis
 DEFAULT_HMM_PARAMS: dict[str, float] = {
     "base_exit_hazard": 0.01886,
     "transit_hazard_mult": 3.53188,
@@ -64,8 +81,8 @@ DEFAULT_HMM_PARAMS: dict[str, float] = {
     "ekf_support_gain": 0.27203,
     "max_ekf_hold_sec": 1800.0,
     "max_ekf_sleep_hold_sec": 28800.0,
-    "theta_enter": 0.61440,
-    "hysteresis_gap": 0.10853,
+    "theta_enter": THETA_ENTER_DEFAULT,
+    "hysteresis_gap": HYSTERESIS_GAP_DEFAULT,
 }
 
 
@@ -120,20 +137,20 @@ def _eval_condition(
 
 
 def _classify_confidence_tier(prob: float) -> str:
-    if prob >= 0.85:
+    if prob >= CONFIDENCE_HIGH:
         return "high_confidence"
-    if prob >= 0.70:
+    if prob >= CONFIDENCE_OCCUPIED:
         return "occupied"
-    if prob >= 0.35:
+    if prob >= CONFIDENCE_AMBIGUOUS_LOW:
         return "ambiguous"
-    if prob >= 0.20:
+    if prob >= CONFIDENCE_LOW:
         return "low"
     return "vacant"
 
 
 @dataclass(frozen=True)
 class SubZoneBinding:
-    """Floorplan camera person sub-zone or whole-frame trigger bound to a room."""
+    """Tier-1 interior vision: Frigate camera person sub-zone bound to a room."""
 
     entity_id: str
     room: str
@@ -141,6 +158,18 @@ class SubZoneBinding:
     floor: str
     is_sunlit: bool = False
     is_whole_frame: bool = False
+
+
+@dataclass(frozen=True)
+class EdgeVisionBinding:
+    """Tier-2 edge vision: whole-frame on-camera detection (e.g. Tapo person/motion)."""
+
+    entity_id: str
+    room: str
+    camera_id: str
+    floor: str
+    has_spillover: bool = False
+    is_person_detector: bool = True
 
 
 @dataclass(frozen=True)
@@ -181,6 +210,8 @@ class RoomBeliefSnapshot:
     entry_confirmed: bool = False
     fast_correction_clear: bool = False
     recommended_off_delay_sec: int | None = None
+    edge_vision_active: bool = False
+    vlm_escalation_reason: str | None = None
 
 
 class HouseTopologyModel:
@@ -264,12 +295,16 @@ class HouseTopologyModel:
             floorplan, min_overlap_pct=5.0
         )
 
-        # Index cameras & Frigate sub-zones
+        # Index cameras, Tier-1 Frigate sub-zones, and Tier-2 edge vision (Tapo/ONVIF)
         self.room_has_dedicated_camera: dict[str, bool] = {r: False for r in self.tracked_rooms}
         self.room_camera_subzones: dict[str, list[SubZoneBinding]] = {
             r: [] for r in self.tracked_rooms
         }
+        self.room_edge_vision: dict[str, list[EdgeVisionBinding]] = {
+            r: [] for r in self.tracked_rooms
+        }
         seen_cam_eids: dict[str, set[str]] = {r: set() for r in self.tracked_rooms}
+        seen_edge_eids: dict[str, set[str]] = {r: set() for r in self.tracked_rooms}
 
         for cam in floorplan.get("cameras") or []:
             if not isinstance(cam, dict):
@@ -277,8 +312,28 @@ class HouseTopologyModel:
             cam_id = str(cam.get("id", ""))
             host = str(cam.get("host_room", ""))
             fl = str(cam.get("floor", "main"))
+            cam_has_spill = bool(cam.get("spills_into") or [])
             if host in self.room_has_dedicated_camera:
                 self.room_has_dedicated_camera[host] = True
+
+            for ev_raw in list(cam.get("edge_vision_entities") or []) + list(
+                cam.get("detection_entities") or []
+            ):
+                ev_eid = str(ev_raw).strip()
+                if not ev_eid or host not in self.tracked_set or ev_eid in seen_edge_eids[host]:
+                    continue
+                low_ev = ev_eid.lower()
+                self.room_edge_vision[host].append(
+                    EdgeVisionBinding(
+                        entity_id=ev_eid,
+                        room=host,
+                        camera_id=cam_id,
+                        floor=fl,
+                        has_spillover=cam_has_spill,
+                        is_person_detector=("person" in low_ev or "people" in low_ev),
+                    )
+                )
+                seen_edge_eids[host].add(ev_eid)
 
             for sz in cam.get("sub_zones") or []:
                 if not isinstance(sz, dict):
@@ -298,14 +353,49 @@ class HouseTopologyModel:
                 self.room_camera_subzones[sz_room].append(spec)
                 seen_cam_eids[sz_room].add(eid)
 
-        # Include camera triggers declared in room configs (whole-frame or custom sub-zones)
+        # Include camera triggers & Tier-2 edge vision declared in room configs
         wf_to_cam = {v: k for k, v in CAMERA_WHOLE_FRAME_ENTITY.items()}
         for r, cfg in self.room_configs.items():
             if r not in self.tracked_set:
                 continue
+            for ev_raw in cfg.get("edge_vision_entities") or []:
+                ev_eid = str(ev_raw).strip()
+                if not ev_eid or ev_eid in seen_edge_eids[r]:
+                    continue
+                low_ev = ev_eid.lower()
+                self.room_edge_vision[r].append(
+                    EdgeVisionBinding(
+                        entity_id=ev_eid,
+                        room=r,
+                        camera_id=ev_eid,
+                        floor=self.room_floor.get(r, "main"),
+                        has_spillover=bool(self.room_coverage.get(r, {}).get("spillover_cameras")),
+                        is_person_detector=("person" in low_ev or "people" in low_ev),
+                    )
+                )
+                seen_edge_eids[r].add(ev_eid)
             for eid in cfg.get("trigger_entities") or []:
                 eid_s = str(eid)
-                if not eid_s or eid_s in seen_cam_eids[r]:
+                if not eid_s or eid_s in seen_cam_eids[r] or eid_s in seen_edge_eids[r]:
+                    continue
+                low_eid = eid_s.lower()
+                if any(
+                    tok in low_eid
+                    for tok in ("person_detection", "people_detection", "cell_motion_detection")
+                ):
+                    self.room_edge_vision[r].append(
+                        EdgeVisionBinding(
+                            entity_id=eid_s,
+                            room=r,
+                            camera_id=eid_s,
+                            floor=self.room_floor.get(r, "main"),
+                            has_spillover=bool(
+                                self.room_coverage.get(r, {}).get("spillover_cameras")
+                            ),
+                            is_person_detector=("person" in low_eid or "people" in low_eid),
+                        )
+                    )
+                    seen_edge_eids[r].add(eid_s)
                     continue
                 if eid_s in wf_to_cam or is_camera_entity(eid_s):
                     cid = wf_to_cam.get(eid_s, eid_s)
@@ -463,6 +553,8 @@ class HouseTopologyModel:
         for r in self.tracked_rooms:
             for sz in self.room_camera_subzones[r]:
                 watched.add(sz.entity_id)
+            for ev in self.room_edge_vision[r]:
+                watched.add(ev.entity_id)
             for pir in self.room_fast_pirs[r]:
                 watched.add(pir.entity_id)
             watched.update(self.room_door_contacts[r])
@@ -533,6 +625,8 @@ def build_room_belief_snapshot(
     phys_age: float,
     entry_confirmed: bool = False,
     fast_correction_clear: bool = False,
+    edge_vision_active: bool = False,
+    vlm_escalation_reason: str | None = None,
 ) -> RoomBeliefSnapshot:
     """Build an immutable RoomBeliefSnapshot with lighting threshold recommendations."""
     spill_exp = topo.room_spillover_exposure.get(room, 0.0)
@@ -544,9 +638,9 @@ def build_room_belief_snapshot(
         # blocking fast PIR entries behind inflated spillover lighting thresholds.
         rec_thresh = theta_enter
     elif spill_exp >= 0.20:
-        rec_thresh = max(theta_enter, 0.80)
+        rec_thresh = max(theta_enter, LIGHTING_THRESHOLD_HIGH_SPILL)
     elif spill_exp >= 0.08:
-        rec_thresh = max(theta_enter, 0.72)
+        rec_thresh = max(theta_enter, LIGHTING_THRESHOLD_MODERATE_SPILL)
     else:
         rec_thresh = theta_enter
     rec_off_delay = 25 if (not is_occupied and fast_correction_clear) else None
@@ -574,4 +668,6 @@ def build_room_belief_snapshot(
         entry_confirmed=bool(entry_confirmed),
         fast_correction_clear=bool(fast_correction_clear),
         recommended_off_delay_sec=rec_off_delay,
+        edge_vision_active=bool(edge_vision_active),
+        vlm_escalation_reason=vlm_escalation_reason,
     )

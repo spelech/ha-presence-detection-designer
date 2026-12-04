@@ -102,6 +102,8 @@ def _extract_spatial_and_causal_attrs(coordinator: Any, is_present: bool) -> dic
             "entry_confirmed": hmm_snap.entry_confirmed,
             "fast_correction_clear": hmm_snap.fast_correction_clear,
             "recommended_off_delay_sec": hmm_snap.recommended_off_delay_sec,
+            "edge_vision_active": hmm_snap.edge_vision_active,
+            "vlm_escalation_reason": hmm_snap.vlm_escalation_reason,
         }
 
     return {
