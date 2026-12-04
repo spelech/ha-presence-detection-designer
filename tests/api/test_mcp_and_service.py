@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -31,6 +32,15 @@ from custom_components.presence_detection_designer.spatial.resident_presence imp
 from custom_components.presence_detection_designer.spatial.spatial_topology import (
     get_default_floorplan,
 )
+
+_MANIFEST_VERSION = json.loads(
+    (
+        Path(__file__).resolve().parents[2]
+        / "custom_components"
+        / "presence_detection_designer"
+        / "manifest.json"
+    ).read_text(encoding="utf-8")
+)["version"]
 
 
 @dataclass
@@ -178,6 +188,7 @@ async def test_mcp_02_protocol_initialize_ping_and_list():
     )
     init_data = _decode_response(init_resp)
     assert init_data["result"]["serverInfo"]["name"] == "presence-detection-designer"
+    assert init_data["result"]["serverInfo"]["version"] == _MANIFEST_VERSION
     assert "tools" in init_data["result"]["capabilities"]
 
     notif_resp = await view.post(
