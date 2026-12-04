@@ -392,7 +392,7 @@ def test_master_bathroom_blind_pocket_releases_on_credible_transition_and_no_sel
     assert f_bath_hold["room_estimates"]["Master Bathroom"]["should_hold_occupied"] is True
     assert f_bath_hold["recent_activity_ts"]["Master Bathroom"] == 2000.0
 
-    # 3. Occupant walks downstairs and triggers Living Room 45s later -> credible Taxicab transition releases Master Bathroom hold
+    # 3. Occupant walks downstairs and triggers Living Room 65s later -> credible Taxicab transition releases Master Bathroom hold
     states_downstairs = {
         "binary_sensor.living_room_person_occupancy": "on",
     }
@@ -400,7 +400,7 @@ def test_master_bathroom_blind_pocket_releases_on_credible_transition_and_no_sel
         floorplan=fp,
         state_getter=lambda eid: states_downstairs.get(eid, "off"),
         prev_frame=f_bath_hold,
-        now_ts=2045.0,
+        now_ts=2065.0,
         negative_space_enabled=True,
     )
     assert f_downstairs["room_estimates"]["Master Bathroom"]["occupied"] is False

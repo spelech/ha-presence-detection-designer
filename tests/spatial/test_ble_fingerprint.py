@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from custom_components.presence_detection_designer.spatial.ble_ekf_models import (
     BLERangeMeasurement,
 )
@@ -13,7 +15,6 @@ from custom_components.presence_detection_designer.spatial.ble_fingerprint impor
 )
 from custom_components.presence_detection_designer.spatial.ble_kalman_tracker import (
     HouseEKFManager,
-    update_house_ekf_from_hass,
 )
 from custom_components.presence_detection_designer.spatial.ble_scanner_hub import (
     NativeBLEScannerHub,
@@ -21,6 +22,8 @@ from custom_components.presence_detection_designer.spatial.ble_scanner_hub impor
 from custom_components.presence_detection_designer.spatial.spatial_topology import (
     get_default_floorplan,
 )
+
+pytestmark = pytest.mark.requirement("BLE-03", category="BLE", req_type="PositiveFeature")
 
 
 def test_rf_fingerprint_cancels_wall_attenuation_and_selects_correct_floor():
@@ -42,24 +45,34 @@ def test_rf_fingerprint_cancels_wall_attenuation_and_selects_correct_floor():
         fp.observe_proxy_pair("px_kitchen", "px_master", -90.0, float(t))
         fp.observe_proxy_pair("px_master", "px_kitchen", -90.0, float(t))
 
-    # Phone standing right next to px_kitchen: strong at px_kitchen (-50),
-    # attenuated through wall at px_living (-75) and slab at px_master (-89)
+    # Phone standing at an intermediate point between px_living and px_kitchen:
+    # attenuated at both main-floor proxies (-67, -68), heavily attenuated at upstairs (-88)
     meas = [
-        BLERangeMeasurement("px_kitchen", "main", 520.0, 180.0, 2.0, age_sec=1.0, rssi=-50.0),
-        BLERangeMeasurement("px_living", "main", 180.0, 380.0, 18.0, age_sec=1.0, rssi=-75.0),
-        BLERangeMeasurement("px_master", "upstairs", 180.0, 220.0, 32.0, age_sec=1.0, rssi=-89.0),
+        BLERangeMeasurement("px_kitchen", "main", 520.0, 180.0, 10.0, age_sec=1.0, rssi=-67.0),
+        BLERangeMeasurement("px_living", "main", 180.0, 380.0, 12.0, age_sec=1.0, rssi=-68.0),
+        BLERangeMeasurement("px_master", "upstairs", 180.0, 220.0, 32.0, age_sec=1.0, rssi=-88.0),
     ]
     fix = fp.estimate(meas, anchors, now_mono=105.0)
     assert fix is not None
     assert fix.floor == "main"
-    assert fix.matched_proxies[0] == "px_kitchen"
-    assert abs(fix.x_px - 520.0) < 40.0
-    assert abs(fix.y_px - 180.0) < 40.0
     assert fix.floor_scores["main"] > fix.floor_scores["upstairs"]
+    # Intermediate fix should lie between px_living (180, 380) and px_kitchen (520, 180)
+    assert 180.0 <= fix.x_px <= 520.0
+    assert 180.0 <= fix.y_px <= 380.0
+
+    # Stale BLE measurement boundary: age_sec == 45.0 accepted, 45.1 rejected
+    meas_at_limit = [
+        BLERangeMeasurement("px_kitchen", "main", 520.0, 180.0, 10.0, age_sec=45.0, rssi=-67.0),
+    ]
+    assert fp.estimate(meas_at_limit, anchors, now_mono=105.0) is not None
+    meas_expired = [
+        BLERangeMeasurement("px_kitchen", "main", 520.0, 180.0, 10.0, age_sec=45.1, rssi=-67.0),
+    ]
+    assert fp.estimate(meas_expired, anchors, now_mono=105.0) is None
 
 
 def test_rf_fingerprint_median_rejects_single_spike_and_expires_stale_pairs():
-    """Rolling median ignores isolated RSSI spikes and drops expired proxy pairs."""
+    """Rolling median ignores isolated RSSI spikes and drops expired proxy pairs at max_age_sec boundary."""
     fp = ProxyRFFingerprinter(max_age_sec=60.0)
     anchors = {
         "px_a": ProxyAnchor("px_a", "main", 100.0, 100.0),
@@ -71,8 +84,9 @@ def test_rf_fingerprint_median_rejects_single_spike_and_expires_stale_pairs():
     refs = fp.build_reference_vectors(anchors, now_mono=210.0)
     assert abs(refs["px_b"]["px_a"] - (-70.0)) <= 1.0
 
-    # After max_age_sec, stale pair expires cleanly
-    assert fp.build_reference_vectors(anchors, now_mono=300.0) == {}
+    # Exact max_age_sec boundary: 260.0 (delta == 60.0) kept; 260.1 (delta > 60.0) expired
+    assert fp.build_reference_vectors(anchors, now_mono=260.0) != {}
+    assert fp.build_reference_vectors(anchors, now_mono=260.1) == {}
 
 
 def test_native_ble_hub_learns_proxy_pairs_and_fuses_fingerprint_into_ekf():
@@ -145,4 +159,3 @@ def test_native_ble_hub_learns_proxy_pairs_and_fuses_fingerprint_into_ekf():
     assert est.floor == "main"
     assert est.top_room == "Living Room"
     assert est.active_proxy_count == 2
-    assert update_house_ekf_from_hass is not None

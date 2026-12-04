@@ -22,6 +22,8 @@ from custom_components.presence_detection_designer.spatial.floorplan_presets imp
 )
 from custom_components.presence_detection_designer.store import PDDStore
 
+pytestmark = pytest.mark.requirement("UI-04", category="UI", req_type="PositiveFeature")
+
 
 def _resp_json(resp):
     if isinstance(resp, dict):

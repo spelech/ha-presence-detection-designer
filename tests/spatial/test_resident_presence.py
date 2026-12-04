@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+import pytest
+
 from custom_components.presence_detection_designer.engine.hmm_engine import HouseHMMEngine
 from custom_components.presence_detection_designer.engine.hmm_topology import (
     HouseTopologyModel,
@@ -53,6 +55,7 @@ class _FakeHass:
         self.states = _FakeStates(states)
 
 
+@pytest.mark.requirement("PERSON-01", category="PERSON", req_type="PositiveFeature")
 def test_person_01_auto_discovery_skips_trackerless_accounts():
     """PERSON-01: Auto-discover person.* with device_trackers; skip service/trackerless accounts."""
     hass = _FakeHass(
@@ -93,6 +96,7 @@ def test_person_01_auto_discovery_skips_trackerless_accounts():
     assert ctx.house_mode == "resident_home"
 
 
+@pytest.mark.requirement("PERSON-02", category="PERSON", req_type="FailClosedGuardrail")
 def test_person_02_named_zone_invalidates_ble_and_resets_ekf():
     """PERSON-02: Named zone ('McMaster-Carr') sets ble_eligible=False and resets EKF track."""
     fp = get_default_floorplan()
@@ -148,6 +152,7 @@ def test_person_02_named_zone_invalidates_ble_and_resets_ekf():
     assert tracks == {}
 
 
+@pytest.mark.requirement("PERSON-03", category="PERSON", req_type="FailClosedGuardrail")
 def test_person_02_car_in_for_service_never_overrides_home_resident():
     """PERSON-02: Secondary car tracker away while phone is home keeps resident home & eligible."""
     hass = _FakeHass(
@@ -227,6 +232,7 @@ def test_person_02_secondary_car_corroborates_when_phone_unknown():
     assert steve.ble_eligible is False
 
 
+@pytest.mark.requirement("PERSON-04", category="PERSON", req_type="PositiveFeature")
 def test_person_03_auto_guest_mode_babysitter_vs_brief_blip():
     """PERSON-03: Ignores 15s single-camera blip, activates on babysitter activity, clears cleanly."""
     hass = _FakeHass(
@@ -296,6 +302,7 @@ def test_person_03_auto_guest_mode_babysitter_vs_brief_blip():
     assert ctx.house_mode == "vacant"
 
 
+@pytest.mark.requirement("GUARD-08", category="GUARD", req_type="FailClosedGuardrail")
 def test_guard_01_ekf_grows_sigma_and_resets_when_ble_unseen():
     """GUARD-01: 0-proxy EKF propagates covariance and auto-resets after max_unseen_ble_sec."""
     cfg = KalmanConfig(max_ble_age_sec=75.0, max_unseen_ble_sec=120.0)

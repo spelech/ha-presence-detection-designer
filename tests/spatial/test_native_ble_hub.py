@@ -7,6 +7,8 @@ import uuid
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
+
 from custom_components.presence_detection_designer.spatial.ble_calibration import (
     NormalizedAdvert,
     list_scanner_adapters,
@@ -32,6 +34,11 @@ from custom_components.presence_detection_designer.spatial.ble_scanner_hub impor
 from custom_components.presence_detection_designer.spatial.spatial_topology import (
     get_default_floorplan,
 )
+
+pytestmark = [
+    pytest.mark.requirement("BLE-01", category="BLE", req_type="PositiveFeature"),
+    pytest.mark.requirement("BLE-02", category="BLE", req_type="PositiveFeature"),
+]
 
 
 def _make_ibeacon_mfr(beacon_uuid: str, major: int, minor: int) -> dict[int, bytes]:

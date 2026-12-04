@@ -86,6 +86,7 @@ def test_unconfigured_door_ignored(mock_hass):
     assert tracker.state.count == 1
 
 
+@pytest.mark.requirement("PERIM-01", category="PERIM", req_type="PositiveFeature")
 def test_ingress_transition_from_vacant(mock_hass):
     """Verify door cycle on front door when vacant vectors as ingress and increments headcount."""
     tracker = HousePerimeterTracker(mock_hass)
@@ -180,6 +181,7 @@ def test_headcount_zero_and_conservation_law_decoupled_from_rooms(mock_hass):
     assert living_coord.state_machine.is_present is True
 
 
+@pytest.mark.requirement("PERIM-02", category="PERIM", req_type="PositiveFeature")
 def test_house_headcount_sensor_attributes_and_updates(mock_hass):
     """Verify HouseHeadcountSensor native value, attributes, and update listener reactivity."""
     # An occupant is home in another room, so an arrival through the front door
@@ -366,11 +368,18 @@ def test_duplicate_same_direction_transit_suppressed(mock_hass):
 
 
 def test_headcount_clamped_to_max_occupants(mock_hass):
-    """Any numeric override >= 2 normalizes immediately to categorical guest mode (count=2)."""
+    """Numeric overrides normalize to categorical 0 (vacant), 1 (occupied), and >=2 (guest)."""
     _install_global_settings(mock_hass, **{CONF_MAX_OCCUPANTS: 2})
     tracker = HousePerimeterTracker(mock_hass)
-    tracker.set_headcount(7)
+    tracker.set_headcount(-3)
+    assert tracker.state.count == 0
+    assert tracker.state.mode == "vacant"
 
+    tracker.set_headcount(1)
+    assert tracker.state.count == 1
+    assert tracker.state.mode == "occupied"
+
+    tracker.set_headcount(7)
     assert tracker.state.count == 2
     assert tracker.state.mode == "guest"
     changed = tracker.reconcile_headcount(now_ts=time.time(), force=True)
@@ -927,15 +936,17 @@ def test_reconcile_uses_short_settle_after_recent_ambiguous_door_exit(mock_hass)
     tracker.set_house_mode("occupied")
     mock_hass.data[DOMAIN] = {DATA_STORE: mock_hass.data[DOMAIN][DATA_STORE]}
 
-    # Simulate a recent ambiguous perimeter door closure (e.g. lingering room motion)
-    tracker.state.last_event_type = "ambiguous"
-    tracker.state.last_event_ts = 1000.0
+    # Trigger an ambiguous perimeter door cycle (door open/close with no interior motion -> ambiguous)
+    tracker.handle_door_state_change("binary_sensor.front_door", True, now_ts=995.0)
+    rec = tracker.handle_door_state_change("binary_sensor.front_door", False, now_ts=1000.0)
+    assert rec is not None
+    assert rec.vector == "ambiguous"
 
     # All rooms and BLE are now clear at t=1120 -> sets _all_clear_since=1120
     assert tracker.reconcile_headcount(now_ts=1120.0, occupied_room_names=[], force=True) is False
-    # Still occupied before 60s settle
-    assert tracker.reconcile_headcount(now_ts=1150.0, occupied_room_names=[], force=True) is False
-    # Reconciles to vacant after 60s without waiting the full 900s
-    assert tracker.reconcile_headcount(now_ts=1181.0, occupied_room_names=[], force=True) is True
+    # Still occupied just before 60s settle (1179.9 -> 59.9s < 60s)
+    assert tracker.reconcile_headcount(now_ts=1179.9, occupied_room_names=[], force=True) is False
+    # Reconciles to vacant at exact 60s boundary (1180.0) without waiting the full 900s
+    assert tracker.reconcile_headcount(now_ts=1180.0, occupied_room_names=[], force=True) is True
     assert tracker.state.mode == "vacant"
     assert tracker.state.count == 0

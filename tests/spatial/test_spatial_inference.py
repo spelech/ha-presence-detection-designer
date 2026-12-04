@@ -153,6 +153,7 @@ def test_negative_space_blind_pocket_master_bathroom() -> None:
     assert mbath_off["probability_boost"] == 0.0
 
 
+@pytest.mark.requirement("DIAG-01", category="DIAG", req_type="PositiveFeature")
 def test_reconstruct_house_timeline_ab_comparison() -> None:
     """Whole-house timeline reconstructs movement across rooms and blind pockets."""
     fp = get_default_floorplan()

@@ -26,6 +26,7 @@ def _make_scanner(source: str, name: str, ble_mac: str, rssi: float, now_mono: f
     return scanner
 
 
+@pytest.mark.requirement("BLE-01", category="BLE", req_type="PositiveFeature")
 def test_ble_scanner_hub_skips_disabled_proxies_and_applies_rssi_offset() -> None:
     """Disabled proxies are excluded from EKF range collection while enabled proxies apply rssi_offset."""
     now_mono = 5000.0
@@ -79,6 +80,7 @@ def test_ble_scanner_hub_skips_disabled_proxies_and_applies_rssi_offset() -> Non
     assert 5.5 < meas[0].distance_ft < 6.6
 
 
+@pytest.mark.requirement("ENTITY-04", category="ENTITY", req_type="PositiveFeature")
 @pytest.mark.asyncio
 async def test_set_proxy_calibration_service_single_and_bulk() -> None:
     """set_proxy_calibration updates single and bulk proxy fields and persists them to the floorplan."""

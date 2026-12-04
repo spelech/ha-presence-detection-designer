@@ -2,6 +2,8 @@
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from custom_components.presence_detection_designer.binary_sensor import PresenceBinarySensor
 from custom_components.presence_detection_designer.const import (
     CONF_ROOM_NAME,
@@ -27,6 +29,11 @@ from custom_components.presence_detection_designer.spatial.spatial_catalog impor
     HOUSEHOLD_PEOPLE_PROFILES,
     PRIMARY_BLE_TRACKER_ENTITIES,
 )
+
+pytestmark = [
+    pytest.mark.requirement("CAUSAL-01", category="CAUSAL", req_type="PositiveFeature"),
+    pytest.mark.requirement("ENTITY-02", category="ENTITY", req_type="PositiveFeature"),
+]
 
 
 def _make_state(
