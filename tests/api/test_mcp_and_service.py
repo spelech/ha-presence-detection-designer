@@ -1,0 +1,292 @@
+"""Tests for shared PDD service layer, Streamable HTTP MCP endpoint, REST parity, and telemetry (`MCP-01`..`MCP-04`)."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+
+from custom_components.presence_detection_designer.api.mcp_schemas import MCP_TOOLS
+from custom_components.presence_detection_designer.api.mcp_telemetry import (
+    MCPTelemetryTracker,
+    get_mcp_telemetry,
+)
+from custom_components.presence_detection_designer.api.mcp_view import (
+    PDDDiagnosticsView,
+    PDDMCPView,
+    async_dispatch_mcp_tool,
+)
+from custom_components.presence_detection_designer.const import DATA_STORE, DOMAIN
+from custom_components.presence_detection_designer.engine.coordinator import RoomPresenceCoordinator
+from custom_components.presence_detection_designer.engine.state_machine import (
+    RoomPresenceStateMachine,
+)
+from custom_components.presence_detection_designer.spatial.ble_kalman_tracker import HouseEKFManager
+from custom_components.presence_detection_designer.spatial.resident_presence import (
+    ResidentPresenceResolver,
+)
+from custom_components.presence_detection_designer.spatial.spatial_topology import (
+    get_default_floorplan,
+)
+
+
+@dataclass
+class _FakeState:
+    entity_id: str
+    state: str
+    attributes: dict[str, Any] = field(default_factory=dict)
+
+
+class _FakeStates:
+    def __init__(self, states: list[_FakeState]) -> None:
+        self._states = {s.entity_id: s for s in states}
+
+    def get(self, eid: str) -> _FakeState | None:
+        return self._states.get(eid)
+
+    def async_all(self, domain: str | None = None) -> list[_FakeState]:
+        if not domain:
+            return list(self._states.values())
+        return [s for k, s in self._states.items() if k.startswith(f"{domain}.")]
+
+
+class _FakeStore:
+    def __init__(self) -> None:
+        self._data: dict[str, Any] = {
+            "global_settings": {
+                "guest_mode_enabled": False,
+                "auto_guest_mode_enabled": True,
+                "ble_trackers": ["device_tracker.private_ble_device_cde674"],
+                "house_occupancy_mode": "occupied",
+            },
+            "rooms": {"entry_mb": {"room_name": "Master Bedroom", "mode": "open"}},
+            "floorplan": get_default_floorplan(),
+        }
+        self.ekf_manager = HouseEKFManager()
+        self.resident_resolver = ResidentPresenceResolver()
+        self.ble_hub = None
+        self.saved = 0
+
+    @property
+    def global_settings(self) -> dict[str, Any]:
+        return self._data["global_settings"]
+
+    @property
+    def rooms(self) -> dict[str, Any]:
+        return self._data["rooms"]
+
+    def get_floorplan(self) -> dict[str, Any]:
+        return self._data["floorplan"]
+
+    def get_timeline_events(self, entry_id: str) -> list[dict[str, Any]]:
+        return [{"ts": 9999999999.0, "room": "Master Bedroom", "state": "vacant"}]
+
+    async def async_save(self) -> None:
+        self.saved += 1
+
+    async def async_save_floorplan(self, fp: dict[str, Any]) -> None:
+        self._data["floorplan"] = fp
+        self.saved += 1
+
+    async def async_update_global_settings(self, updates: dict[str, Any]) -> dict[str, Any]:
+        self._data["global_settings"].update(updates)
+        if "guest_mode_enabled" in updates:
+            self._data["global_settings"]["house_occupancy_mode"] = (
+                "guest" if updates["guest_mode_enabled"] else "occupied"
+            )
+        self.saved += 1
+        return dict(self._data["global_settings"])
+
+
+def _build_env():
+    store = _FakeStore()
+    coord = MagicMock(spec=RoomPresenceCoordinator)
+    coord.room_name = "Master Bedroom"
+    coord.config = {
+        "room_name": "Master Bedroom",
+        "trigger_entities": ["binary_sensor.master_bed_person_occupancy"],
+        "sustaining_conditions": [],
+    }
+    coord.state_machine = RoomPresenceStateMachine("Master Bedroom")
+    coord.last_hmm_snapshot = None
+    coord.async_refresh_all_states = MagicMock()
+    coord.async_update_listeners = MagicMock()
+    coord.async_manual_verify = AsyncMock()
+    coord.actuation_tracker = MagicMock()
+
+    hass = MagicMock()
+    hass.states = _FakeStates(
+        [
+            _FakeState(
+                "person.steve",
+                "McMaster-Carr",
+                {
+                    "friendly_name": "Steve",
+                    "device_trackers": [
+                        "device_tracker.steve_s_phone",
+                        "device_tracker.private_ble_device_cde674",
+                    ],
+                },
+            ),
+            _FakeState("device_tracker.steve_s_phone", "McMaster-Carr", {"source_type": "gps"}),
+            _FakeState(
+                "device_tracker.private_ble_device_cde674",
+                "not_home",
+                {"source_type": "bluetooth_le"},
+            ),
+        ]
+    )
+    hass.data = {
+        DOMAIN: {
+            DATA_STORE: store,
+            "entry_mb": coord,
+        }
+    }
+    return hass, store, coord
+
+
+class _FakeRequest:
+    def __init__(self, hass: Any, body: Any = None, query: dict[str, str] | None = None) -> None:
+        self.app = {"hass": hass}
+        self._body = body
+        self.query = query or {}
+
+    async def json(self) -> Any:
+        if isinstance(self._body, Exception):
+            raise self._body
+        return self._body
+
+
+def _decode_response(resp: Any) -> dict[str, Any]:
+    return json.loads(resp.text)
+
+
+@pytest.mark.asyncio
+async def test_mcp_02_protocol_initialize_list_and_call():
+    """MCP-02: JSON-RPC 2.0 initialize, ping, tools/list, tools/call, and error handling."""
+    hass, _store, _coord = _build_env()
+    view = PDDMCPView()
+
+    init_resp = await view.post(
+        _FakeRequest(hass, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    )
+    init_data = _decode_response(init_resp)
+    assert init_data["result"]["serverInfo"]["name"] == "presence-detection-designer"
+    assert "tools" in init_data["result"]["capabilities"]
+
+    list_resp = await view.post(
+        _FakeRequest(hass, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+    )
+    list_data = _decode_response(list_resp)
+    assert len(list_data["result"]["tools"]) == len(MCP_TOOLS)
+
+    call_resp = await view.post(
+        _FakeRequest(
+            hass,
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "pdd_get_live_diagnostics",
+                    "arguments": {"room_name": "Master Bedroom"},
+                },
+            },
+        )
+    )
+    call_data = _decode_response(call_resp)
+    assert call_data["result"]["isError"] is False
+    sc = call_data["result"]["structuredContent"]
+    assert sc["house_context"]["all_residents_away"] is True
+    assert "Master Bedroom" in sc["rooms"]
+
+    unknown_resp = await view.post(
+        _FakeRequest(
+            hass,
+            {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "tools/call",
+                "params": {"name": "nonexistent_tool", "arguments": {}},
+            },
+        )
+    )
+    unknown_data = _decode_response(unknown_resp)
+    assert unknown_data["error"]["code"] == -32601
+
+
+@pytest.mark.asyncio
+async def test_mcp_01_and_03_rest_parity_and_readonly_safety():
+    """MCP-01 & MCP-03: REST /diagnostics matches MCP diagnostics and never mutates auto-guest timers."""
+    hass, store, _coord = _build_env()
+
+    # Seed an active camera sustain timer on ResidentPresenceResolver
+    store.resident_resolver.evaluate(
+        hass,
+        store.global_settings,
+        now_ts=1000.0,
+        occupied_rooms=["Family Room"],
+        camera_confirmed_rooms=["Family Room"],
+    )
+    assert "Family Room" in store.resident_resolver._away_cam_sustained_since
+
+    rest_resp = await PDDDiagnosticsView().get(
+        _FakeRequest(hass, query={"room_name": "Master Bedroom", "include_ble": "false"})
+    )
+    rest_data = _decode_response(rest_resp)
+
+    mcp_data = await async_dispatch_mcp_tool(
+        hass, store, "pdd_get_live_diagnostics", {"room_name": "Master Bedroom"}
+    )
+
+    assert rest_data["house_context"] == mcp_data["house_context"]
+    assert set(rest_data["rooms"].keys()) == set(mcp_data["rooms"].keys())
+    # Read-only safety: auto-guest camera sustain timer was NOT cleared
+    assert "Family Room" in store.resident_resolver._away_cam_sustained_since
+
+
+@pytest.mark.asyncio
+async def test_mcp_04_controls_and_usage_telemetry():
+    """MCP-04: Control tools work through shared service and telemetry tracks calls & errors."""
+    hass, store, coord = _build_env()
+
+    # Seed an EKF track so reset_ekf has something to clear
+    tr = store.ekf_manager.get_tracker("device_tracker.private_ble_device_cde674")
+    tr._init_from_xy(300.0, 200.0, "upstairs", sigma_ft=2.0, now_ts=1000.0)
+
+    res_guest = await async_dispatch_mcp_tool(hass, store, "pdd_set_guest_mode", {"enabled": True})
+    assert res_guest["guest_mode_enabled"] is True
+    assert store.global_settings["guest_mode_enabled"] is True
+
+    res_action = await async_dispatch_mcp_tool(
+        hass, store, "pdd_room_action", {"room_name": "Master Bedroom", "action": "enable_override"}
+    )
+    assert res_action["override"] is True
+    assert coord.state_machine.override is True
+
+    res_ekf = await async_dispatch_mcp_tool(
+        hass, store, "pdd_reset_house_state", {"action": "reset_ekf"}
+    )
+    assert tr.initialized is False
+    assert "device_tracker.private_ble_device_cde674" in res_ekf["reset_trackers"]
+
+    # Trigger an error call and confirm telemetry records it
+    with pytest.raises(ValueError):
+        await async_dispatch_mcp_tool(hass, store, "pdd_explain_room", {"room_name": "NoSuchRoom"})
+
+    telemetry_snap = await async_dispatch_mcp_tool(hass, store, "pdd_get_mcp_telemetry", {})
+    assert telemetry_snap["total_calls"] == 4
+    assert telemetry_snap["total_errors"] == 1
+    assert telemetry_snap["unique_tools_used"] == 4
+    assert isinstance(get_mcp_telemetry(hass, store), MCPTelemetryTracker)
+    assert "mcp_telemetry" in store._data
+
+    # Reset telemetry
+    reset_snap = await async_dispatch_mcp_tool(
+        hass, store, "pdd_get_mcp_telemetry", {"reset": True}
+    )
+    assert reset_snap["total_calls"] == 0
+    assert reset_snap["tools"] == []
