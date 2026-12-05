@@ -167,10 +167,15 @@ async def test_component_lifecycle_and_services(mock_hass, sample_config):
 
     # Test platform setup functions
     added_entities = []
+    from custom_components.presence_detection_designer.select import (
+        async_setup_entry as async_setup_select,
+    )
+
     await async_setup_binary_sensor(mock_hass, mock_entry, lambda ents: added_entities.extend(ents))
     await async_setup_button(mock_hass, mock_entry, lambda ents: added_entities.extend(ents))
     await async_setup_switch(mock_hass, mock_entry, lambda ents: added_entities.extend(ents))
-    assert len(added_entities) == 3
+    await async_setup_select(mock_hass, mock_entry, lambda ents: added_entities.extend(ents))
+    assert len(added_entities) == 5
 
     # Button press
     btn = [e for e in added_entities if isinstance(e, VerifyPresenceButton)][0]
@@ -267,3 +272,92 @@ async def test_setup_entry_assigns_area_using_async_get_device_by_identifier(
     mock_dev_reg.async_update_device.assert_called_once_with(
         "dev_room_1", area_id="living_room_area"
     )
+
+
+@pytest.mark.asyncio
+async def test_house_guest_mode_switch_and_occupancy_mode_select(mock_hass):
+    """Verify HouseGuestModeSwitch and HouseOccupancyModeSelect toggle mode, store, and register once."""
+    from custom_components.presence_detection_designer.select import (
+        HOUSE_MODE_OPTIONS,
+        HouseOccupancyModeSelect,
+    )
+    from custom_components.presence_detection_designer.select import (
+        async_setup_entry as async_setup_select,
+    )
+    from custom_components.presence_detection_designer.spatial.house_perimeter import (
+        get_house_perimeter_tracker,
+    )
+    from custom_components.presence_detection_designer.store import PDDStore
+    from custom_components.presence_detection_designer.switch import HouseGuestModeSwitch
+    from custom_components.presence_detection_designer.switch import (
+        async_setup_entry as async_setup_switch,
+    )
+
+    store = PDDStore(mock_hass)
+    store._loaded = True
+    store._data["global_settings"].update(
+        {
+            "guest_mode_enabled": True,
+            "house_occupancy_mode": "guest",
+            "house_occupant_count": 2,
+        }
+    )
+    store.async_save = AsyncMock(return_value=None)
+
+    mock_coord = MagicMock()
+    mock_coord.room_name = "Living Room"
+    mock_hass.data[DOMAIN] = {"_store": store, "entry_1": mock_coord}
+
+    tracker = get_house_perimeter_tracker(mock_hass)
+    tracker.set_house_mode("guest", persist=False, notify_digest=False)
+
+    # Single-registration guard across multiple room entries
+    sw_added = []
+    sel_added = []
+    entry1 = MagicMock(entry_id="entry_1")
+    entry2 = MagicMock(entry_id="entry_1")
+    await async_setup_switch(mock_hass, entry1, sw_added.extend)
+    await async_setup_switch(mock_hass, entry2, sw_added.extend)
+    await async_setup_select(mock_hass, entry1, sel_added.extend)
+    await async_setup_select(mock_hass, entry2, sel_added.extend)
+
+    guest_switches = [e for e in sw_added if isinstance(e, HouseGuestModeSwitch)]
+    mode_selects = [e for e in sel_added if isinstance(e, HouseOccupancyModeSelect)]
+    assert len(guest_switches) == 1
+    assert len(mode_selects) == 1
+
+    sw = guest_switches[0]
+    sel = mode_selects[0]
+    sw.hass = mock_hass
+    sel.hass = mock_hass
+    sw.entity_id = "switch.house_guest_mode"
+    sel.entity_id = "select.house_occupancy_mode"
+    sw.async_write_ha_state = MagicMock()
+    sel.async_write_ha_state = MagicMock()
+    await sw.async_added_to_hass()
+    await sel.async_added_to_hass()
+
+    assert sw.is_on is True
+    assert sel.current_option == "guest"
+    assert sel.options == HOUSE_MODE_OPTIONS
+
+    # Turning off Guest Mode switch restores occupied mode and clears guest_mode_enabled
+    await sw.async_turn_off()
+    assert sw.is_on is False
+    assert sel.current_option == "occupied"
+    assert store.global_settings["guest_mode_enabled"] is False
+
+    # Selecting guest via HouseOccupancyModeSelect turns Guest Mode switch back on
+    await sel.async_select_option("guest")
+    assert sw.is_on is True
+    assert sel.current_option == "guest"
+    assert store.global_settings["guest_mode_enabled"] is True
+
+    # Selecting vacant clears guest_mode_enabled
+    await sel.async_select_option("vacant")
+    assert sw.is_on is False
+    assert sel.current_option == "vacant"
+    assert store.global_settings["guest_mode_enabled"] is False
+
+    await sw.async_will_remove_from_hass()
+    await sel.async_will_remove_from_hass()
