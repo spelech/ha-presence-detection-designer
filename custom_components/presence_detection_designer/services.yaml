@@ -1,0 +1,245 @@
+verify_presence:
+  name: Verify presence
+  description: Manually trigger an immediate snapshot acquisition and AI vision verification check.
+  fields:
+    entry_id:
+      name: Room Entry ID
+      description: Optional config entry ID for a specific room. If omitted, checks all configured rooms.
+      required: false
+      selector:
+        text:
+
+force_refresh:
+  name: Force refresh conditions
+  description: Immediately re-evaluates all boundaries, triggers, sustaining conditions, and Bayesian observations across configured rooms.
+  fields:
+    entry_id:
+      name: Room Entry ID
+      description: Optional config entry ID for a specific room. If omitted, refreshes all rooms.
+      required: false
+      selector:
+        text:
+
+explain_presence:
+  name: Explain presence & Bayesian state
+  description: Generate a natural-language explanation of room occupancy, per-sensor Bayesian probability contributions, tuning advice, and equivalent YAML.
+  fields:
+    entry_id:
+      name: Room Entry ID
+      description: Optional config entry ID for a specific room.
+      required: false
+      selector:
+        text:
+    room_name:
+      name: Room Name
+      description: Optional room name filter (e.g. Office, Family Room). If omitted, explains all configured rooms.
+      required: false
+      selector:
+        text:
+    use_llm:
+      name: Use LLM Narrative
+      description: Query the configured HA Conversation / AI Task / LiteLLM provider for an AI narrative explanation in addition to the deterministic math breakdown.
+      required: false
+      default: true
+      selector:
+        boolean:
+
+translate_config:
+  name: Translate between natural language and YAML config
+  description: Bidirectionally convert between a natural-language description of room presence rules and ready-to-use Presence Detection Designer / Home Assistant Bayesian YAML.
+  fields:
+    direction:
+      name: Translation Direction
+      description: Choose 'to_yaml' (Natural Language -> YAML) or 'to_natural_language' (YAML / Room Entry -> Natural Language).
+      required: false
+      default: auto
+      selector:
+        select:
+          options:
+            - auto
+            - to_yaml
+            - to_natural_language
+    room_name:
+      name: Room Name
+      description: Name of the room (e.g. Office, Master Bedroom).
+      required: false
+      selector:
+        text:
+    entry_id:
+      name: Room Entry ID
+      description: Existing room config entry ID to explain or export to YAML.
+      required: false
+      selector:
+        text:
+    description:
+      name: Natural Language Description
+      description: Plain-English description of how sensors, zones, doors, and conditions should detect and hold presence in the room.
+      required: false
+      selector:
+        text:
+          multiline: true
+    yaml_config:
+      name: YAML or JSON Configuration
+      description: "Existing Home Assistant platform: bayesian YAML or Presence Detection Designer YAML to translate into plain English."
+      required: false
+      selector:
+        text:
+          multiline: true
+    use_llm:
+      name: Use LLM
+      description: Use the configured LLM provider to enrich translation.
+      required: false
+      default: true
+      selector:
+        boolean:
+
+configure_room:
+  name: Configure room presence rules
+  description: Apply a YAML or JSON room presence configuration to an existing room config entry and reload it immediately.
+  fields:
+    entry_id:
+      name: Room Entry ID
+      description: Optional config entry ID for the room.
+      required: false
+      selector:
+        text:
+    room_name:
+      name: Room Name
+      description: Name of the room to update (e.g. Office, Family Room).
+      required: false
+      selector:
+        text:
+    config:
+      name: Room Configuration (YAML / JSON)
+      description: Full or partial Presence Detection Designer or Home Assistant Bayesian room configuration.
+      required: true
+      selector:
+        object:
+
+set_guest_mode:
+  name: Set Guest Mode
+  description: Enable or disable global Guest Mode (suspends multi-room handoff clearing, negative-space ray-casting, and LLM camera verification while guests are visiting).
+  fields:
+    enabled:
+      name: Guest Mode Enabled
+      description: True to enable Guest Mode, False to restore normal single-household tracking.
+      required: true
+      default: true
+      selector:
+        boolean:
+
+clear_manual_intent:
+  name: Clear manual / voice override intent
+  description: Reset a room's manual wall switch or Google Assistant override state ('manual_off_suppressed' / 'manual_on') back to 'auto'.
+  fields:
+    entry_id:
+      name: Room Entry ID
+      description: Optional config entry ID for a specific room.
+      required: false
+      selector:
+        text:
+    room_name:
+      name: Room Name
+      description: Optional room name filter (e.g. Office, Family Room). If omitted, resets all rooms.
+      required: false
+      selector:
+        text:
+
+set_house_occupant_count:
+  name: Set House Presence Mode
+  description: Manually set the whole-house presence mode (vacant, pet_only, occupied, or guest) or mapped count (0, 1, 2).
+  fields:
+    mode:
+      name: House Presence Mode
+      description: Categorical whole-house presence mode (vacant, pet_only, occupied, or guest).
+      required: false
+      selector:
+        select:
+          options:
+            - vacant
+            - pet_only
+            - occupied
+            - guest
+    count:
+      name: Mapped Count
+      description: Optional numeric mapping when mode is omitted (0 for vacant/pet_only, 1 for occupied, 2+ for guest).
+      required: false
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 2
+          mode: box
+
+reset_vacancy:
+  name: Reset House Vacancy
+  description: Reset house occupant headcount to 0 (vacant) and optionally force-clear all occupied rooms.
+  fields:
+    clear_rooms:
+      name: Clear Occupied Rooms
+      description: When true, also force-clear all occupied room state machines back to vacant.
+      required: false
+      default: false
+      selector:
+        boolean:
+
+set_proxy_calibration:
+  name: Set BLE Proxy Calibration
+  description: Update per-proxy BLE RSSI calibration parameters (rssi_offset, ref_power, attenuation, enabled, scanner_source) on the stored floorplan. Supports updating a single proxy or bulk updates via proxies.
+  fields:
+    proxy_id:
+      name: Proxy ID
+      description: Floorplan BLE proxy ID (e.g. kitchen_bt_proxy, family_room_speaker).
+      required: false
+      selector:
+        text:
+    rssi_offset:
+      name: RSSI Offset (dB)
+      description: Per-scanner RSSI offset in dB added to raw RSSI before distance conversion. Pass empty/null to reset to 0.
+      required: false
+      selector:
+        number:
+          min: -30
+          max: 30
+          step: 0.5
+          unit_of_measurement: dB
+          mode: box
+    ref_power:
+      name: Reference Power (dBm at 1m)
+      description: Optional per-proxy 1m reference power override (default -55 dBm).
+      required: false
+      selector:
+        number:
+          min: -100
+          max: -20
+          step: 0.5
+          unit_of_measurement: dBm
+          mode: box
+    attenuation:
+      name: Path-Loss Attenuation (n)
+      description: Optional per-proxy path-loss exponent override (default 3.0).
+      required: false
+      selector:
+        number:
+          min: 1.0
+          max: 6.0
+          step: 0.1
+          mode: box
+    enabled:
+      name: Enabled
+      description: Set to false to exclude this BLE proxy from PDD EKF range collection without deleting it from the floorplan.
+      required: false
+      selector:
+        boolean:
+    scanner_source:
+      name: Scanner Source MAC
+      description: Optional Bluetooth scanner MAC address (e.g. 08:3A:F2:6F:A9:8A).
+      required: false
+      selector:
+        text:
+    proxies:
+      name: Bulk Proxy Calibration Map/List
+      description: Optional dict keyed by proxy_id (or list of {proxy_id, rssi_offset, ref_power, attenuation, enabled}) to calibrate multiple proxies in one call.
+      required: false
+      selector:
+        object:

@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.venv/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+.DS_Store
+*.zip
+.superpowers/
+tests/golden/optimization/results/
+
+
+# Stray mock dirs from tests
+MagicMock/
+
+# VitePress build & deps
+docs/node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/

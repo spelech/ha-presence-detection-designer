@@ -1,0 +1,26 @@
+{
+  "domain": "presence_detection_designer",
+  "name": "Presence Detection Designer",
+  "after_dependencies": [
+    "bluetooth",
+    "private_ble_device",
+    "recorder",
+    "webhook"
+  ],
+  "codeowners": [
+    "@spelech"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http"
+  ],
+  "documentation": "https://github.com/spelech/ha-presence-detection-designer",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/spelech/ha-presence-detection-designer/issues",
+  "requirements": [
+    "transitions>=0.9.2"
+  ],
+  "version": "0.8.1"
+}

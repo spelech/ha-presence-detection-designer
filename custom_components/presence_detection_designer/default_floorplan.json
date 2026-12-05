@@ -1,0 +1,507 @@
+{
+  "version": 5,
+  "canvas": {
+    "width": 1000,
+    "height": 580
+  },
+  "floor_wall_segments": {
+    "main": [
+      [
+        [
+          80,
+          80
+        ],
+        [
+          920,
+          80
+        ]
+      ],
+      [
+        [
+          920,
+          80
+        ],
+        [
+          920,
+          440
+        ]
+      ],
+      [
+        [
+          80,
+          440
+        ],
+        [
+          920,
+          440
+        ]
+      ],
+      [
+        [
+          80,
+          80
+        ],
+        [
+          80,
+          440
+        ]
+      ],
+      [
+        [
+          440,
+          80
+        ],
+        [
+          440,
+          140
+        ]
+      ],
+      [
+        [
+          440,
+          240
+        ],
+        [
+          440,
+          300
+        ]
+      ],
+      [
+        [
+          80,
+          300
+        ],
+        [
+          180,
+          300
+        ]
+      ],
+      [
+        [
+          300,
+          300
+        ],
+        [
+          540,
+          300
+        ]
+      ],
+      [
+        [
+          660,
+          300
+        ],
+        [
+          800,
+          300
+        ]
+      ],
+      [
+        [
+          800,
+          80
+        ],
+        [
+          800,
+          340
+        ]
+      ],
+      [
+        [
+          800,
+          390
+        ],
+        [
+          800,
+          440
+        ]
+      ]
+    ],
+    "upstairs": [
+      [
+        [
+          80,
+          80
+        ],
+        [
+          920,
+          80
+        ]
+      ],
+      [
+        [
+          920,
+          80
+        ],
+        [
+          920,
+          480
+        ]
+      ],
+      [
+        [
+          80,
+          480
+        ],
+        [
+          920,
+          480
+        ]
+      ],
+      [
+        [
+          80,
+          80
+        ],
+        [
+          80,
+          480
+        ]
+      ],
+      [
+        [
+          480,
+          80
+        ],
+        [
+          480,
+          320
+        ]
+      ],
+      [
+        [
+          80,
+          320
+        ],
+        [
+          240,
+          320
+        ]
+      ],
+      [
+        [
+          290,
+          320
+        ],
+        [
+          540,
+          320
+        ]
+      ],
+      [
+        [
+          590,
+          320
+        ],
+        [
+          920,
+          320
+        ]
+      ],
+      [
+        [
+          640,
+          320
+        ],
+        [
+          640,
+          370
+        ]
+      ],
+      [
+        [
+          640,
+          420
+        ],
+        [
+          640,
+          480
+        ]
+      ]
+    ]
+  },
+  "floors": [
+    {
+      "id": "main",
+      "name": "Main Floor",
+      "order": 0
+    },
+    {
+      "id": "upstairs",
+      "name": "Upstairs",
+      "order": 1
+    }
+  ],
+  "cameras": [],
+  "sensors": [],
+  "ble_proxies": [],
+  "rooms": [
+    {
+      "id": "living_room",
+      "name": "Living Room",
+      "floor": "main",
+      "room_type": "room",
+      "x": 80,
+      "y": 80,
+      "width": 360,
+      "height": 220,
+      "notes": "Starter living room. Drag walls, add sensors, or upload a custom floorplan.",
+      "entryways": [
+        {
+          "id": "pass_lr_kitchen",
+          "wall": "right",
+          "offset": 60,
+          "width": 100,
+          "type": "open_passage",
+          "target_room": "Kitchen"
+        },
+        {
+          "id": "pass_lr_hall",
+          "wall": "bottom",
+          "offset": 100,
+          "width": 120,
+          "type": "open_passage",
+          "target_room": "Hallway"
+        }
+      ]
+    },
+    {
+      "id": "kitchen",
+      "name": "Kitchen",
+      "floor": "main",
+      "room_type": "room",
+      "x": 440,
+      "y": 80,
+      "width": 360,
+      "height": 220,
+      "notes": "Starter kitchen open to the living room and hallway.",
+      "entryways": [
+        {
+          "id": "pass_kitchen_lr",
+          "wall": "left",
+          "offset": 60,
+          "width": 100,
+          "type": "open_passage",
+          "target_room": "Living Room"
+        },
+        {
+          "id": "pass_kitchen_hall",
+          "wall": "bottom",
+          "offset": 100,
+          "width": 120,
+          "type": "open_passage",
+          "target_room": "Hallway"
+        }
+      ]
+    },
+    {
+      "id": "hallway",
+      "name": "Hallway",
+      "floor": "main",
+      "room_type": "transit",
+      "x": 80,
+      "y": 300,
+      "width": 720,
+      "height": 140,
+      "notes": "Main floor entry hallway connecting rooms and stairs.",
+      "entryways": [
+        {
+          "id": "pass_hall_lr",
+          "wall": "top",
+          "offset": 100,
+          "width": 120,
+          "type": "open_passage",
+          "target_room": "Living Room"
+        },
+        {
+          "id": "pass_hall_kitchen",
+          "wall": "top",
+          "offset": 460,
+          "width": 120,
+          "type": "open_passage",
+          "target_room": "Kitchen"
+        },
+        {
+          "id": "door_hall_office",
+          "wall": "right",
+          "offset": 40,
+          "width": 50,
+          "type": "door",
+          "target_room": "Office"
+        },
+        {
+          "id": "door_front_entry",
+          "wall": "bottom",
+          "offset": 320,
+          "width": 50,
+          "type": "door",
+          "target_room": "Exterior"
+        }
+      ],
+      "svg_path": "M 80,300 L 800,300 L 800,440 L 80,440 Z"
+    },
+    {
+      "id": "office",
+      "name": "Office",
+      "floor": "main",
+      "room_type": "room",
+      "x": 800,
+      "y": 80,
+      "width": 120,
+      "height": 360,
+      "notes": "Starter home office with a single entry door.",
+      "entryways": [
+        {
+          "id": "door_office_hall",
+          "wall": "left",
+          "offset": 260,
+          "width": 50,
+          "type": "door",
+          "target_room": "Hallway"
+        }
+      ]
+    },
+    {
+      "id": "bedroom",
+      "name": "Bedroom",
+      "floor": "upstairs",
+      "room_type": "room",
+      "x": 80,
+      "y": 80,
+      "width": 400,
+      "height": 240,
+      "notes": "Primary upstairs bedroom.",
+      "entryways": [
+        {
+          "id": "door_bed_uhall",
+          "wall": "bottom",
+          "offset": 160,
+          "width": 50,
+          "type": "door",
+          "target_room": "Upstairs Hallway"
+        }
+      ]
+    },
+    {
+      "id": "guest_room",
+      "name": "Guest Room",
+      "floor": "upstairs",
+      "room_type": "room",
+      "x": 480,
+      "y": 80,
+      "width": 440,
+      "height": 240,
+      "notes": "Secondary upstairs bedroom / guest room.",
+      "entryways": [
+        {
+          "id": "door_guest_uhall",
+          "wall": "bottom",
+          "offset": 60,
+          "width": 50,
+          "type": "door",
+          "target_room": "Upstairs Hallway"
+        }
+      ]
+    },
+    {
+      "id": "upstairs_hallway",
+      "name": "Upstairs Hallway",
+      "floor": "upstairs",
+      "room_type": "transit",
+      "x": 80,
+      "y": 320,
+      "width": 560,
+      "height": 160,
+      "notes": "Upstairs landing connecting bedrooms and bathroom.",
+      "entryways": [
+        {
+          "id": "door_uhall_bed",
+          "wall": "top",
+          "offset": 160,
+          "width": 50,
+          "type": "door",
+          "target_room": "Bedroom"
+        },
+        {
+          "id": "door_uhall_guest",
+          "wall": "top",
+          "offset": 460,
+          "width": 50,
+          "type": "door",
+          "target_room": "Guest Room"
+        },
+        {
+          "id": "door_uhall_bath",
+          "wall": "right",
+          "offset": 50,
+          "width": 50,
+          "type": "door",
+          "target_room": "Bathroom"
+        }
+      ]
+    },
+    {
+      "id": "bathroom",
+      "name": "Bathroom",
+      "floor": "upstairs",
+      "room_type": "room",
+      "x": 640,
+      "y": 320,
+      "width": 280,
+      "height": 160,
+      "notes": "Upstairs bathroom.",
+      "entryways": [
+        {
+          "id": "door_bath_uhall",
+          "wall": "left",
+          "offset": 50,
+          "width": 50,
+          "type": "door",
+          "target_room": "Upstairs Hallway"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "type": "open_passage",
+      "from_room": "Living Room",
+      "to_room": "Kitchen"
+    },
+    {
+      "type": "open_passage",
+      "from_room": "Living Room",
+      "to_room": "Hallway"
+    },
+    {
+      "type": "open_passage",
+      "from_room": "Kitchen",
+      "to_room": "Hallway"
+    },
+    {
+      "type": "door",
+      "from_room": "Hallway",
+      "to_room": "Office"
+    },
+    {
+      "type": "stairs",
+      "from_room": "Hallway",
+      "to_room": "Upstairs Hallway"
+    },
+    {
+      "type": "door",
+      "from_room": "Upstairs Hallway",
+      "to_room": "Bedroom"
+    },
+    {
+      "type": "door",
+      "from_room": "Upstairs Hallway",
+      "to_room": "Guest Room"
+    },
+    {
+      "type": "door",
+      "from_room": "Upstairs Hallway",
+      "to_room": "Bathroom"
+    }
+  ]
+}

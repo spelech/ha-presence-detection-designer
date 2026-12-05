@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" width="1000" height="640" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+  <defs>
+    <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse">
+      <path d="M 25 0 L 0 0 0 25" fill="none" stroke="#1e293b" stroke-width="0.75"/>
+    </pattern>
+    <radialGradient id="bleRing" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.22"/>
+      <stop offset="70%" stop-color="#a855f7" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="camCone" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="pirCone" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="pirInner" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fb923c" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#fb923c" stop-opacity="0.10"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1000" height="640" rx="14" fill="#0b1120"/>
+  <rect x="20" y="54" width="960" height="500" rx="10" fill="url(#grid)" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- Header -->
+  <text x="30" y="34" fill="#f8fafc" font-size="18" font-weight="700">Floorplan Studio — Example Populated Main Floor</text>
+  <text x="970" y="34" text-anchor="end" fill="#94a3b8" font-size="12">Wall-Clipped Camera &amp; PIR Cones · Sub-Zones · BLE RF Mesh · Live 2D EKF</text>
+
+  <!-- Room Fills -->
+  <!-- Dining Room -->
+  <rect x="60" y="80" width="210" height="200" fill="#131c31" stroke="#475569" stroke-width="3"/>
+  <!-- Kitchen -->
+  <rect x="270" y="80" width="290" height="200" fill="#131c31" stroke="#475569" stroke-width="3"/>
+  <!-- Family Room -->
+  <rect x="560" y="80" width="380" height="240" fill="#131c31" stroke="#475569" stroke-width="3"/>
+  <!-- Living Room -->
+  <rect x="60" y="280" width="290" height="240" fill="#131c31" stroke="#475569" stroke-width="3"/>
+  <!-- Front Entry -->
+  <rect x="350" y="280" width="210" height="240" fill="#131c31" stroke="#475569" stroke-width="3"/>
+  <!-- Office / Study -->
+  <rect x="560" y="320" width="380" height="200" fill="#131c31" stroke="#475569" stroke-width="3"/>
+
+  <!-- Doorway Openings (gaps in walls) -->
+  <!-- Dining <-> Kitchen wide opening -->
+  <line x1="270" y1="135" x2="270" y2="235" stroke="#131c31" stroke-width="6"/>
+  <line x1="270" y1="135" x2="270" y2="235" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <!-- Kitchen <-> Family Room open peninsula pass-through -->
+  <line x1="560" y1="120" x2="560" y2="255" stroke="#131c31" stroke-width="6"/>
+  <line x1="560" y1="120" x2="560" y2="255" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <!-- Living <-> Entry doorway -->
+  <line x1="350" y1="355" x2="350" y2="425" stroke="#131c31" stroke-width="6"/>
+  <line x1="350" y1="355" x2="350" y2="425" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <!-- Kitchen <-> Entry doorway -->
+  <line x1="415" y1="280" x2="495" y2="280" stroke="#131c31" stroke-width="6"/>
+  <line x1="415" y1="280" x2="495" y2="280" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <!-- Family <-> Office doorway -->
+  <line x1="635" y1="320" x2="705" y2="320" stroke="#131c31" stroke-width="6"/>
+  <line x1="635" y1="320" x2="705" y2="320" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <!-- Front exterior door -->
+  <line x1="425" y1="520" x2="485" y2="520" stroke="#22c55e" stroke-width="5"/>
+
+  <!-- BLE Proxy Coverage Rings -->
+  <circle cx="290" cy="105" r="145" fill="url(#bleRing)" stroke="#a855f7" stroke-width="1" stroke-dasharray="4 4" stroke-opacity="0.45"/>
+  <circle cx="910" cy="145" r="155" fill="url(#bleRing)" stroke="#a855f7" stroke-width="1" stroke-dasharray="4 4" stroke-opacity="0.45"/>
+  <circle cx="95" cy="405" r="145" fill="url(#bleRing)" stroke="#a855f7" stroke-width="1" stroke-dasharray="4 4" stroke-opacity="0.45"/>
+
+  <!-- Proxy-to-Proxy RF Fingerprint Links -->
+  <line x1="290" y1="105" x2="910" y2="145" stroke="#c084fc" stroke-width="1.5" stroke-dasharray="6 4" stroke-opacity="0.75"/>
+  <line x1="290" y1="105" x2="95" y2="405" stroke="#c084fc" stroke-width="1.5" stroke-dasharray="6 4" stroke-opacity="0.75"/>
+  <line x1="95" y1="405" x2="910" y2="145" stroke="#c084fc" stroke-width="1.2" stroke-dasharray="4 6" stroke-opacity="0.45"/>
+  <rect x="550" y="106" width="128" height="20" rx="10" fill="#2e1065" stroke="#a855f7" stroke-width="1"/>
+  <text x="614" y="120" text-anchor="middle" fill="#e9d5ff" font-size="10.5" font-weight="600">RF Link −63 dBm</text>
+
+  <!-- Wall-Clipped Camera FOV Cones -->
+  <!-- Family Room Corner Camera (925, 95) aiming SW into Family Room + Peninsula -->
+  <polygon points="925,95 560,120 445,155 445,260 560,255 635,320 925,320" fill="url(#camCone)" stroke="#06b6d4" stroke-width="1.5" stroke-opacity="0.7"/>
+  <!-- Living Room Corner Camera (78, 298) aiming SE clipped at Entry wall -->
+  <polygon points="78,298 350,298 350,355 435,385 410,455 350,425 350,518 78,518" fill="url(#camCone)" stroke="#06b6d4" stroke-width="1.5" stroke-opacity="0.7"/>
+
+  <!-- Frigate Seating / Counter Sub-Zones -->
+  <!-- Kitchen Peninsula Sub-Zone -->
+  <rect x="468" y="150" width="84" height="100" rx="6" fill="#06b6d4" fill-opacity="0.14" stroke="#22d3ee" stroke-width="1.8" stroke-dasharray="5 3"/>
+  <text x="510" y="196" text-anchor="middle" fill="#67e8f9" font-size="10.5" font-weight="700">Peninsula</text>
+  <text x="510" y="210" text-anchor="middle" fill="#a5f3fc" font-size="9.5">Frigate Zone</text>
+  <!-- Family Room Couch Sub-Zone -->
+  <rect x="650" y="160" width="165" height="92" rx="6" fill="#06b6d4" fill-opacity="0.14" stroke="#22d3ee" stroke-width="1.8" stroke-dasharray="5 3"/>
+  <text x="732" y="202" text-anchor="middle" fill="#67e8f9" font-size="11" font-weight="700">Couch Zone</text>
+  <text x="732" y="216" text-anchor="middle" fill="#a5f3fc" font-size="9.5">Decisive (96%)</text>
+
+  <!-- Single-Lobe PIR Cone: Kitchen SenseGuard (286, 264) aiming NE -->
+  <polygon points="286,264 286,84 535,84 558,195" fill="url(#pirCone)" stroke="#f59e0b" stroke-width="1.5" stroke-opacity="0.8"/>
+
+  <!-- Dual-Lobe PIR Cone: Office VALLHORN (924, 502) aiming NW + Doorway Spillover -->
+  <!-- Outer 120° peripheral lobe (5m) -->
+  <polygon points="924,502 645,502 645,322 924,322" fill="url(#pirCone)" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4 3" stroke-opacity="0.7"/>
+  <!-- Inner 60° long-range center beam (10m) clipping at Office wall & spilling through doorway -->
+  <polygon points="924,502 705,322 655,270 635,322 700,475" fill="url(#pirInner)" stroke="#fb923c" stroke-width="1.8" stroke-opacity="0.9"/>
+
+  <!-- Doorway Spillover Callout -->
+  <rect x="572" y="266" width="142" height="22" rx="6" fill="#451a03" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="643" y="281" text-anchor="middle" fill="#fde68a" font-size="10.5" font-weight="600">Doorway Spillover (12%)</text>
+
+  <!-- Room Labels -->
+  <text x="165" y="110" text-anchor="middle" fill="#cbd5e1" font-size="14" font-weight="700">Dining Room</text>
+  <text x="410" y="106" text-anchor="middle" fill="#cbd5e1" font-size="14" font-weight="700">Kitchen</text>
+  <text x="750" y="108" text-anchor="middle" fill="#cbd5e1" font-size="14" font-weight="700">Family Room</text>
+  <text x="205" y="310" text-anchor="middle" fill="#cbd5e1" font-size="14" font-weight="700">Living Room</text>
+  <text x="455" y="310" text-anchor="middle" fill="#cbd5e1" font-size="14" font-weight="700">Front Entry</text>
+  <text x="770" y="352" text-anchor="middle" fill="#cbd5e1" font-size="14" font-weight="700">Office</text>
+
+  <!-- Placed Hardware Pins -->
+  <!-- Cameras -->
+  <g>
+    <circle cx="925" cy="95" r="11" fill="#0e7490" stroke="#22d3ee" stroke-width="2"/>
+    <text x="925" y="99" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">C</text>
+    <circle cx="78" cy="298" r="11" fill="#0e7490" stroke="#22d3ee" stroke-width="2"/>
+    <text x="78" y="302" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">C</text>
+  </g>
+  <!-- PIR Sensors -->
+  <g>
+    <circle cx="286" cy="264" r="10" fill="#b45309" stroke="#fbbf24" stroke-width="2"/>
+    <text x="286" y="268" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700">P</text>
+    <circle cx="924" cy="502" r="10" fill="#b45309" stroke="#fbbf24" stroke-width="2"/>
+    <text x="924" y="506" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="700">P</text>
+    <text x="840" y="492" text-anchor="middle" fill="#fdba74" font-size="10" font-weight="600">Dual-Lobe PIR (120°/60°)</text>
+  </g>
+  <!-- BLE Proxies -->
+  <g>
+    <circle cx="290" cy="105" r="9" fill="#6b21a8" stroke="#d8b4fe" stroke-width="2"/>
+    <text x="290" y="109" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700">B</text>
+    <circle cx="910" cy="145" r="9" fill="#6b21a8" stroke="#d8b4fe" stroke-width="2"/>
+    <text x="910" y="149" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700">B</text>
+    <circle cx="95" cy="405" r="9" fill="#6b21a8" stroke="#d8b4fe" stroke-width="2"/>
+    <text x="95" y="409" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700">B</text>
+  </g>
+  <!-- Door Contact -->
+  <g>
+    <rect x="444" y="510" width="22" height="18" rx="4" fill="#15803d" stroke="#4ade80" stroke-width="1.8"/>
+    <text x="455" y="523" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700">D</text>
+  </g>
+
+  <!-- Live 2D EKF Tracked Occupant + 1σ / 2σ Ellipse -->
+  <g>
+    <ellipse cx="385" cy="182" rx="56" ry="38" fill="#3b82f6" fill-opacity="0.10" stroke="#60a5fa" stroke-width="1.2" stroke-dasharray="4 3"/>
+    <ellipse cx="385" cy="182" rx="28" ry="19" fill="#3b82f6" fill-opacity="0.22" stroke="#93c5fd" stroke-width="1.5"/>
+    <circle cx="385" cy="182" r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2"/>
+    <rect x="330" y="138" width="110" height="20" rx="10" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1"/>
+    <text x="385" y="152" text-anchor="middle" fill="#dbeafe" font-size="10.5" font-weight="600">EKF: Kitchen 94%</text>
+  </g>
+
+  <!-- Legend Bar -->
+  <rect x="20" y="568" width="960" height="54" rx="10" fill="#111827" stroke="#1f2937" stroke-width="1"/>
+  <g font-size="11.5" fill="#cbd5e1">
+    <circle cx="46" cy="595" r="8" fill="#0e7490" stroke="#22d3ee" stroke-width="1.8"/>
+    <text x="46" y="599" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="700">C</text>
+    <text x="62" y="599">Camera + Wall-Clipped FOV</text>
+
+    <rect x="228" y="587" width="16" height="16" rx="3" fill="#06b6d4" fill-opacity="0.2" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="3 2"/>
+    <text x="252" y="599">Frigate Sub-Zone</text>
+
+    <circle cx="372" cy="595" r="8" fill="#b45309" stroke="#fbbf24" stroke-width="1.8"/>
+    <text x="372" y="599" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="700">P</text>
+    <text x="388" y="599">PIR / Dual-Lobe Cone</text>
+
+    <rect x="524" y="587" width="18" height="16" rx="3" fill="#15803d" stroke="#4ade80" stroke-width="1.5"/>
+    <text x="533" y="599" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="700">D</text>
+    <text x="550" y="599">Door Contact</text>
+
+    <circle cx="648" cy="595" r="8" fill="#6b21a8" stroke="#d8b4fe" stroke-width="1.8"/>
+    <text x="648" y="599" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="700">B</text>
+    <text x="664" y="599">BLE Proxy + RF Mesh</text>
+
+    <circle cx="808" cy="595" r="7" fill="#2563eb" stroke="#ffffff" stroke-width="1.8"/>
+    <text x="824" y="599">Live 2D EKF (1σ/2σ)</text>
+  </g>
+</svg>

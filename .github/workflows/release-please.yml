@@ -1,0 +1,38 @@
+name: Release Please
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run Release Please
+        id: release
+        uses: googleapis/release-please-action@v4
+
+      - name: Checkout released tag
+        if: steps.release.outputs.release_created == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.tag_name }}
+
+      - name: Build HACS zip archive
+        if: steps.release.outputs.release_created == 'true'
+        run: |
+          cd custom_components
+          zip -r ../presence_detection_designer.zip presence_detection_designer
+          cd ..
+
+      - name: Upload zip archive to GitHub Release
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ steps.release.outputs.tag_name }}" presence_detection_designer.zip --clobber

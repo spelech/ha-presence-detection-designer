@@ -1,0 +1,2252 @@
+{
+  "version": 5,
+  "canvas": {
+    "width": 1000,
+    "height": 580
+  },
+  "floor_wall_segments": {
+    "main": [
+      [
+        [
+          50,
+          65
+        ],
+        [
+          950,
+          65
+        ]
+      ],
+      [
+        [
+          950,
+          65
+        ],
+        [
+          950,
+          530
+        ]
+      ],
+      [
+        [
+          50,
+          530
+        ],
+        [
+          950,
+          530
+        ]
+      ],
+      [
+        [
+          50,
+          65
+        ],
+        [
+          50,
+          530
+        ]
+      ],
+      [
+        [
+          340,
+          65
+        ],
+        [
+          340,
+          105
+        ]
+      ],
+      [
+        [
+          340,
+          205
+        ],
+        [
+          340,
+          295
+        ]
+      ],
+      [
+        [
+          550,
+          65
+        ],
+        [
+          550,
+          105
+        ]
+      ],
+      [
+        [
+          550,
+          205
+        ],
+        [
+          550,
+          295
+        ]
+      ],
+      [
+        [
+          770,
+          65
+        ],
+        [
+          770,
+          385
+        ]
+      ],
+      [
+        [
+          770,
+          430
+        ],
+        [
+          770,
+          530
+        ]
+      ],
+      [
+        [
+          50,
+          295
+        ],
+        [
+          90,
+          295
+        ]
+      ],
+      [
+        [
+          190,
+          295
+        ],
+        [
+          580,
+          295
+        ]
+      ],
+      [
+        [
+          740,
+          295
+        ],
+        [
+          770,
+          295
+        ]
+      ],
+      [
+        [
+          230,
+          295
+        ],
+        [
+          230,
+          325
+        ]
+      ],
+      [
+        [
+          230,
+          365
+        ],
+        [
+          230,
+          435
+        ]
+      ],
+      [
+        [
+          230,
+          475
+        ],
+        [
+          230,
+          530
+        ]
+      ],
+      [
+        [
+          230,
+          405
+        ],
+        [
+          340,
+          405
+        ]
+      ],
+      [
+        [
+          340,
+          295
+        ],
+        [
+          340,
+          445
+        ]
+      ],
+      [
+        [
+          340,
+          490
+        ],
+        [
+          340,
+          530
+        ]
+      ]
+    ],
+    "upstairs": [
+      [
+        [
+          50,
+          65
+        ],
+        [
+          950,
+          65
+        ]
+      ],
+      [
+        [
+          950,
+          65
+        ],
+        [
+          950,
+          530
+        ]
+      ],
+      [
+        [
+          50,
+          530
+        ],
+        [
+          950,
+          530
+        ]
+      ],
+      [
+        [
+          50,
+          65
+        ],
+        [
+          50,
+          530
+        ]
+      ],
+      [
+        [
+          360,
+          65
+        ],
+        [
+          360,
+          245
+        ]
+      ],
+      [
+        [
+          360,
+          290
+        ],
+        [
+          360,
+          530
+        ]
+      ],
+      [
+        [
+          610,
+          65
+        ],
+        [
+          610,
+          245
+        ]
+      ],
+      [
+        [
+          610,
+          290
+        ],
+        [
+          610,
+          300
+        ]
+      ],
+      [
+        [
+          610,
+          345
+        ],
+        [
+          610,
+          530
+        ]
+      ],
+      [
+        [
+          50,
+          315
+        ],
+        [
+          120,
+          315
+        ]
+      ],
+      [
+        [
+          165,
+          315
+        ],
+        [
+          260,
+          315
+        ]
+      ],
+      [
+        [
+          300,
+          315
+        ],
+        [
+          360,
+          315
+        ]
+      ],
+      [
+        [
+          235,
+          315
+        ],
+        [
+          235,
+          530
+        ]
+      ],
+      [
+        [
+          360,
+          235
+        ],
+        [
+          460,
+          235
+        ]
+      ],
+      [
+        [
+          505,
+          235
+        ],
+        [
+          610,
+          235
+        ]
+      ],
+      [
+        [
+          360,
+          355
+        ],
+        [
+          460,
+          355
+        ]
+      ],
+      [
+        [
+          505,
+          355
+        ],
+        [
+          610,
+          355
+        ]
+      ],
+      [
+        [
+          610,
+          290
+        ],
+        [
+          950,
+          290
+        ]
+      ]
+    ],
+    "basement": [
+      [
+        [
+          50,
+          65
+        ],
+        [
+          950,
+          65
+        ]
+      ],
+      [
+        [
+          950,
+          65
+        ],
+        [
+          950,
+          530
+        ]
+      ],
+      [
+        [
+          50,
+          530
+        ],
+        [
+          950,
+          530
+        ]
+      ],
+      [
+        [
+          50,
+          65
+        ],
+        [
+          50,
+          530
+        ]
+      ],
+      [
+        [
+          470,
+          65
+        ],
+        [
+          470,
+          95
+        ]
+      ],
+      [
+        [
+          470,
+          295
+        ],
+        [
+          470,
+          325
+        ]
+      ],
+      [
+        [
+          50,
+          325
+        ],
+        [
+          220,
+          325
+        ]
+      ],
+      [
+        [
+          265,
+          325
+        ],
+        [
+          590,
+          325
+        ]
+      ],
+      [
+        [
+          650,
+          325
+        ],
+        [
+          950,
+          325
+        ]
+      ],
+      [
+        [
+          280,
+          325
+        ],
+        [
+          280,
+          530
+        ]
+      ]
+    ]
+  },
+  "floors": [
+    {
+      "id": "upstairs",
+      "name": "Upstairs Level",
+      "order": 0,
+      "underlay_svg": {
+        "url": "/presence_detection_designer_static/floor_upstairs.svg",
+        "x": 0,
+        "y": 0,
+        "width": 1000,
+        "height": 580
+      }
+    },
+    {
+      "id": "main",
+      "name": "Main Floor",
+      "order": 1,
+      "underlay_svg": {
+        "url": "/presence_detection_designer_static/floor_main.svg",
+        "x": 0,
+        "y": 0,
+        "width": 1000,
+        "height": 580
+      }
+    },
+    {
+      "id": "basement",
+      "name": "Basement Level",
+      "order": 2,
+      "underlay_svg": {
+        "url": "/presence_detection_designer_static/floor_basement.svg",
+        "x": 0,
+        "y": 0,
+        "width": 1000,
+        "height": 580
+      }
+    }
+  ],
+  "cameras": [
+    {
+      "id": "camera.living_room",
+      "name": "Living Room Camera",
+      "floor": "main",
+      "host_room": "Living Room",
+      "model_preset": "tapo_c110_corner",
+      "x": 70,
+      "y": 85,
+      "heading_deg": 45,
+      "fov_deg": 110,
+      "range_px": 360,
+      "spills_into": [
+        "Front Entry"
+      ],
+      "notes": "Synthetic camera in Living Room.",
+      "zones": [
+        "living_room_couch",
+        "living_room_floor",
+        "living_room_bay_windows",
+        "living_room_entry"
+      ],
+      "sub_zones": [
+        {
+          "id": "living_room_couch",
+          "entity_id": "binary_sensor.living_room_couch_person_occupancy",
+          "label": "Living Room Couch",
+          "room": "Living Room",
+          "x": 70,
+          "y": 85,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "living_room_floor",
+          "entity_id": "binary_sensor.living_room_floor_person_occupancy",
+          "label": "Living Room Floor",
+          "room": "Living Room",
+          "x": 130,
+          "y": 85,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "living_room_bay_windows",
+          "entity_id": "binary_sensor.living_room_bay_windows_person_occupancy",
+          "label": "Window Zone",
+          "room": "Living Room",
+          "x": 70,
+          "y": 135,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "living_room_entry",
+          "entity_id": "binary_sensor.living_room_entry_person_occupancy",
+          "label": "Front Entry Archway",
+          "room": "Front Entry",
+          "x": 130,
+          "y": 365,
+          "width": 70,
+          "height": 60
+        }
+      ]
+    },
+    {
+      "id": "camera.dining_room",
+      "name": "Dining Room Camera",
+      "floor": "main",
+      "host_room": "Dining Room",
+      "model_preset": "tapo_c110_corner",
+      "x": 360,
+      "y": 85,
+      "heading_deg": 45,
+      "fov_deg": 110,
+      "range_px": 360,
+      "spills_into": [],
+      "notes": "Synthetic camera in Dining Room.",
+      "zones": [
+        "dining_room_table",
+        "pet_feeding_area"
+      ],
+      "sub_zones": [
+        {
+          "id": "dining_room_table",
+          "entity_id": "binary_sensor.dining_room_table_person_occupancy",
+          "label": "Dining Room Table",
+          "room": "Dining Room",
+          "x": 360,
+          "y": 85,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "pet_feeding_area",
+          "entity_id": "binary_sensor.pet_feeding_area_person_occupancy",
+          "label": "Pet Feeding Area",
+          "room": "Dining Room",
+          "x": 420,
+          "y": 85,
+          "width": 70,
+          "height": 60
+        }
+      ]
+    },
+    {
+      "id": "camera.family_room",
+      "name": "Family Room Camera",
+      "floor": "main",
+      "host_room": "Family Room",
+      "model_preset": "tapo_c110_corner",
+      "x": 360,
+      "y": 315,
+      "heading_deg": 315,
+      "fov_deg": 110,
+      "range_px": 360,
+      "spills_into": [
+        "Kitchen"
+      ],
+      "notes": "Synthetic camera in Family Room.",
+      "zones": [
+        "family_room_couch",
+        "family_room_recliner",
+        "family_room_floor",
+        "kitchen_island"
+      ],
+      "sub_zones": [
+        {
+          "id": "family_room_couch",
+          "entity_id": "binary_sensor.family_room_couch_person_occupancy",
+          "label": "Family Room Couch",
+          "room": "Family Room",
+          "x": 360,
+          "y": 315,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "family_room_recliner",
+          "entity_id": "binary_sensor.family_room_recliner_person_occupancy",
+          "label": "Family Room Chair",
+          "room": "Family Room",
+          "x": 420,
+          "y": 315,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "family_room_floor",
+          "entity_id": "binary_sensor.family_room_floor_person_occupancy",
+          "label": "Family Room Floor",
+          "room": "Family Room",
+          "x": 360,
+          "y": 365,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "kitchen_island",
+          "entity_id": "binary_sensor.kitchen_island_person_occupancy",
+          "label": "Kitchen Island",
+          "room": "Kitchen",
+          "x": 630,
+          "y": 135,
+          "width": 70,
+          "height": 60
+        }
+      ]
+    },
+    {
+      "id": "camera.garage",
+      "name": "Garage Camera",
+      "floor": "main",
+      "host_room": "Garage",
+      "model_preset": "tapo_c110_overhead",
+      "x": 790,
+      "y": 85,
+      "heading_deg": 90,
+      "fov_deg": 164,
+      "range_px": 360,
+      "spills_into": [],
+      "notes": "Synthetic camera in Garage.",
+      "zones": [
+        "garage_parking"
+      ],
+      "sub_zones": [
+        {
+          "id": "garage_parking",
+          "entity_id": "binary_sensor.garage_parking_person_occupancy",
+          "label": "Garage Parking",
+          "room": "Garage",
+          "x": 790,
+          "y": 85,
+          "width": 70,
+          "height": 60
+        }
+      ]
+    },
+    {
+      "id": "camera.master_bedroom",
+      "name": "Master Bedroom Camera",
+      "floor": "upstairs",
+      "host_room": "Master Bedroom",
+      "model_preset": "tapo_c110_corner",
+      "x": 70,
+      "y": 85,
+      "heading_deg": 45,
+      "fov_deg": 110,
+      "range_px": 360,
+      "spills_into": [
+        "Upstairs Hallway & Stairs",
+        "Master Bathroom"
+      ],
+      "notes": "Synthetic camera in Master Bedroom.",
+      "zones": [
+        "master_bed",
+        "master_open_area",
+        "master_bedroom_walkway",
+        "master_bedroom_entryway",
+        "master_bathroom"
+      ],
+      "sub_zones": [
+        {
+          "id": "master_bed",
+          "entity_id": "binary_sensor.master_bed_person_occupancy",
+          "label": "Master Bed",
+          "room": "Master Bedroom",
+          "x": 70,
+          "y": 85,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "master_open_area",
+          "entity_id": "binary_sensor.master_open_area_person_occupancy",
+          "label": "Master Open Area",
+          "room": "Master Bedroom",
+          "x": 130,
+          "y": 85,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "master_bedroom_walkway",
+          "entity_id": "binary_sensor.master_bedroom_walkway_person_occupancy",
+          "label": "Master Walkway",
+          "room": "Master Bedroom",
+          "x": 70,
+          "y": 135,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "master_bedroom_entryway",
+          "entity_id": "binary_sensor.master_bedroom_entryway_person_occupancy",
+          "label": "Master Entryway",
+          "room": "Master Bedroom",
+          "x": 130,
+          "y": 135,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "master_bathroom",
+          "entity_id": "binary_sensor.master_bathroom_person_occupancy",
+          "label": "Master Bathroom Entry",
+          "room": "Master Bathroom",
+          "x": 70,
+          "y": 435,
+          "width": 70,
+          "height": 60
+        }
+      ]
+    },
+    {
+      "id": "camera.nursery",
+      "name": "Kids Room Camera",
+      "floor": "upstairs",
+      "host_room": "Kids Room",
+      "model_preset": "tapo_c110_corner",
+      "x": 380,
+      "y": 85,
+      "heading_deg": 45,
+      "fov_deg": 110,
+      "range_px": 360,
+      "spills_into": [],
+      "notes": "Synthetic camera in Kids Room.",
+      "zones": [
+        "nursery_bed"
+      ],
+      "sub_zones": [
+        {
+          "id": "nursery_bed",
+          "entity_id": "binary_sensor.nursery_bed_person_occupancy",
+          "label": "Kids Bed",
+          "room": "Kids Room",
+          "x": 380,
+          "y": 85,
+          "width": 70,
+          "height": 60
+        }
+      ]
+    },
+    {
+      "id": "camera.office",
+      "name": "Office Camera",
+      "floor": "upstairs",
+      "host_room": "Office",
+      "model_preset": "tapo_c110_corner",
+      "x": 630,
+      "y": 310,
+      "heading_deg": 45,
+      "fov_deg": 110,
+      "range_px": 360,
+      "spills_into": [
+        "Upstairs Hallway & Stairs"
+      ],
+      "notes": "Synthetic camera in Office.",
+      "zones": [
+        "office_desk",
+        "office_corner",
+        "office_floor",
+        "office_entryway"
+      ],
+      "sub_zones": [
+        {
+          "id": "office_desk",
+          "entity_id": "binary_sensor.office_desk_person_occupancy",
+          "label": "Office Desk",
+          "room": "Office",
+          "x": 630,
+          "y": 310,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "office_corner",
+          "entity_id": "binary_sensor.office_corner_person_occupancy",
+          "label": "Office Corner",
+          "room": "Office",
+          "x": 690,
+          "y": 310,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "office_floor",
+          "entity_id": "binary_sensor.office_floor_person_occupancy",
+          "label": "Office Floor",
+          "room": "Office",
+          "x": 630,
+          "y": 360,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "office_entryway",
+          "entity_id": "binary_sensor.office_entryway_person_occupancy",
+          "label": "Office Entryway",
+          "room": "Office",
+          "x": 690,
+          "y": 360,
+          "width": 70,
+          "height": 60
+        }
+      ]
+    },
+    {
+      "id": "camera.basement_theater",
+      "name": "Basement Theater Camera",
+      "floor": "basement",
+      "host_room": "Basement Theater",
+      "model_preset": "tapo_c110_corner",
+      "x": 70,
+      "y": 85,
+      "heading_deg": 45,
+      "fov_deg": 110,
+      "range_px": 360,
+      "spills_into": [
+        "Basement Play Area"
+      ],
+      "notes": "Synthetic camera in Basement Theater.",
+      "zones": [
+        "basement_theater_couch",
+        "basement_theater_floor",
+        "basement_bar",
+        "basement_play_area_far",
+        "basement_stairwell"
+      ],
+      "sub_zones": [
+        {
+          "id": "basement_theater_couch",
+          "entity_id": "binary_sensor.basement_theater_couch_person_occupancy",
+          "label": "Theater Couch",
+          "room": "Basement Theater",
+          "x": 70,
+          "y": 85,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "basement_theater_floor",
+          "entity_id": "binary_sensor.basement_theater_floor_person_occupancy",
+          "label": "Theater Floor",
+          "room": "Basement Theater",
+          "x": 130,
+          "y": 85,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "basement_bar",
+          "entity_id": "binary_sensor.basement_bar_person_occupancy",
+          "label": "Basement Bar",
+          "room": "Basement Play Area",
+          "x": 490,
+          "y": 135,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "basement_play_area_far",
+          "entity_id": "binary_sensor.basement_play_area_far_person_occupancy",
+          "label": "Play Area Far",
+          "room": "Basement Play Area",
+          "x": 550,
+          "y": 135,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "basement_stairwell",
+          "entity_id": "binary_sensor.basement_stairwell_person_occupancy",
+          "label": "Basement Stairwell",
+          "room": "Basement Play Area",
+          "x": 490,
+          "y": 185,
+          "width": 70,
+          "height": 60
+        }
+      ]
+    },
+    {
+      "id": "camera.basement_play_area",
+      "name": "Basement Play Area Camera",
+      "floor": "basement",
+      "host_room": "Basement Play Area",
+      "model_preset": "tapo_c110_corner",
+      "x": 490,
+      "y": 85,
+      "heading_deg": 135,
+      "fov_deg": 110,
+      "range_px": 360,
+      "spills_into": [
+        "Basement Theater"
+      ],
+      "notes": "Synthetic camera in Basement Play Area.",
+      "zones": [
+        "basement_play_floor",
+        "basement_counter",
+        "theater_rear_view"
+      ],
+      "sub_zones": [
+        {
+          "id": "basement_play_floor",
+          "entity_id": "binary_sensor.basement_play_floor_person_occupancy",
+          "label": "Play Area Floor",
+          "room": "Basement Play Area",
+          "x": 490,
+          "y": 85,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "basement_counter",
+          "entity_id": "binary_sensor.basement_counter_person_occupancy",
+          "label": "Basement Counter",
+          "room": "Basement Play Area",
+          "x": 550,
+          "y": 85,
+          "width": 70,
+          "height": 60
+        },
+        {
+          "id": "theater_rear_view",
+          "entity_id": "binary_sensor.theater_rear_view_person_occupancy",
+          "label": "Theater Rear View",
+          "room": "Basement Theater",
+          "x": 70,
+          "y": 135,
+          "width": 70,
+          "height": 60
+        }
+      ]
+    },
+    {
+      "id": "camera.storage_room",
+      "name": "Storage Room Camera",
+      "floor": "basement",
+      "host_room": "Storage Room",
+      "model_preset": "tapo_c110_corner",
+      "x": 300,
+      "y": 345,
+      "heading_deg": 45,
+      "fov_deg": 110,
+      "range_px": 360,
+      "spills_into": [],
+      "notes": "Synthetic camera in Storage Room.",
+      "zones": [
+        "storage_room_workout"
+      ],
+      "sub_zones": [
+        {
+          "id": "storage_room_workout",
+          "entity_id": "binary_sensor.storage_room_workout_person_occupancy",
+          "label": "Storage Area",
+          "room": "Storage Room",
+          "x": 300,
+          "y": 345,
+          "width": 70,
+          "height": 60
+        }
+      ]
+    }
+  ],
+  "sensors": [
+    {
+      "id": "binary_sensor.family_room_ecobee_motion",
+      "entity_id": "binary_sensor.family_room_ecobee_motion",
+      "name": "Family Room Ecobee Motion",
+      "floor": "main",
+      "host_room": "Family Room",
+      "sensor_type": "pir_motion",
+      "model_preset": "ecobee_smart_sensor",
+      "x": 555,
+      "y": 412,
+      "heading_deg": 180,
+      "fov_deg": 110,
+      "range_px": 180
+    },
+    {
+      "id": "binary_sensor.hallway_bathroom_ecobee_motion",
+      "entity_id": "binary_sensor.hallway_bathroom_ecobee_motion",
+      "name": "Upstairs Bath Ecobee Motion",
+      "floor": "upstairs",
+      "host_room": "Upstairs Bathroom",
+      "sensor_type": "pir_motion",
+      "model_preset": "ecobee_smart_sensor",
+      "x": 485,
+      "y": 442,
+      "heading_deg": 0,
+      "fov_deg": 110,
+      "range_px": 160
+    },
+    {
+      "id": "binary_sensor.storage_room_ecobee_motion",
+      "entity_id": "binary_sensor.storage_room_ecobee_motion",
+      "name": "Storage Room Ecobee Motion",
+      "floor": "basement",
+      "host_room": "Storage Room",
+      "sensor_type": "pir_motion",
+      "model_preset": "ecobee_smart_sensor",
+      "x": 615,
+      "y": 427,
+      "heading_deg": 0,
+      "fov_deg": 110,
+      "range_px": 180
+    },
+    {
+      "id": "binary_sensor.family_room_battery_cam_motion",
+      "entity_id": "binary_sensor.family_room_battery_cam_motion",
+      "name": "Family Room Battery Camera PIR",
+      "floor": "main",
+      "host_room": "Family Room",
+      "sensor_type": "pir_motion",
+      "model_preset": "ring_stick_up_cam_gen3",
+      "x": 555,
+      "y": 412,
+      "heading_deg": 180,
+      "fov_deg": 110,
+      "range_px": 300
+    },
+    {
+      "id": "binary_sensor.thermostat_ecobee_motion",
+      "entity_id": "binary_sensor.thermostat_ecobee_motion",
+      "name": "Dining Room Thermostat PIR",
+      "floor": "main",
+      "host_room": "Dining Room",
+      "sensor_type": "pir_motion",
+      "model_preset": "ecobee_thermostat_pir",
+      "x": 445,
+      "y": 155,
+      "heading_deg": 90,
+      "fov_deg": 120,
+      "range_px": 180
+    },
+    {
+      "id": "binary_sensor.garage_pir_motion",
+      "entity_id": "binary_sensor.garage_pir_motion",
+      "name": "Garage PIR Motion",
+      "floor": "main",
+      "host_room": "Garage",
+      "sensor_type": "pir_motion",
+      "model_preset": "ring_alarm_pir_gen2",
+      "x": 860,
+      "y": 297,
+      "heading_deg": 180,
+      "fov_deg": 90,
+      "range_px": 260
+    },
+    {
+      "id": "binary_sensor.master_bedroom_ecobee_motion",
+      "entity_id": "binary_sensor.master_bedroom_ecobee_motion",
+      "name": "Master Bedroom Ecobee Motion",
+      "floor": "upstairs",
+      "host_room": "Master Bedroom",
+      "sensor_type": "pir_motion",
+      "model_preset": "ecobee_smart_sensor",
+      "x": 205,
+      "y": 190,
+      "heading_deg": 45,
+      "fov_deg": 110,
+      "range_px": 180
+    },
+    {
+      "id": "binary_sensor.kids_room_ecobee_motion",
+      "entity_id": "binary_sensor.kids_room_ecobee_motion",
+      "name": "Kids Room Ecobee Motion",
+      "floor": "upstairs",
+      "host_room": "Kids Room",
+      "sensor_type": "pir_motion",
+      "model_preset": "ecobee_smart_sensor",
+      "x": 485,
+      "y": 150,
+      "heading_deg": 90,
+      "fov_deg": 110,
+      "range_px": 180
+    },
+    {
+      "id": "binary_sensor.guest_room_motion_occupancy",
+      "entity_id": "binary_sensor.guest_room_motion_occupancy",
+      "name": "Guest Room PIR Motion",
+      "floor": "upstairs",
+      "host_room": "Guest Room",
+      "sensor_type": "pir_motion",
+      "model_preset": "ikea_vallhorn_pir",
+      "x": 660,
+      "y": 250,
+      "heading_deg": 100,
+      "fov_deg": 110,
+      "range_px": 200
+    },
+    {
+      "id": "binary_sensor.guest_room_ecobee_motion",
+      "entity_id": "binary_sensor.guest_room_ecobee_motion",
+      "name": "Guest Room Ecobee Motion",
+      "floor": "upstairs",
+      "host_room": "Guest Room",
+      "sensor_type": "pir_motion",
+      "model_preset": "ecobee_smart_sensor",
+      "x": 780,
+      "y": 177,
+      "heading_deg": 180,
+      "fov_deg": 110,
+      "range_px": 180
+    },
+    {
+      "id": "binary_sensor.office_ecobee_motion",
+      "entity_id": "binary_sensor.office_ecobee_motion",
+      "name": "Office Ecobee Motion",
+      "floor": "upstairs",
+      "host_room": "Office",
+      "sensor_type": "pir_motion",
+      "model_preset": "ecobee_smart_sensor",
+      "x": 780,
+      "y": 410,
+      "heading_deg": 180,
+      "fov_deg": 110,
+      "range_px": 180
+    },
+    {
+      "id": "binary_sensor.basement_ecobee_motion",
+      "entity_id": "binary_sensor.basement_ecobee_motion",
+      "name": "Basement Theater Ecobee Motion",
+      "floor": "basement",
+      "host_room": "Basement Theater",
+      "sensor_type": "pir_motion",
+      "model_preset": "ecobee_smart_sensor",
+      "x": 260,
+      "y": 195,
+      "heading_deg": 90,
+      "fov_deg": 110,
+      "range_px": 180
+    },
+    {
+      "id": "binary_sensor.family_room_motion_occupancy",
+      "entity_id": "binary_sensor.family_room_motion_occupancy",
+      "name": "Family Room Fast PIR",
+      "floor": "main",
+      "host_room": "Family Room",
+      "sensor_type": "pir_motion",
+      "model_preset": "sonoff_snzb_03pr2",
+      "x": 555,
+      "y": 412,
+      "heading_deg": 90,
+      "fov_deg": 110,
+      "range_px": 180
+    },
+    {
+      "id": "binary_sensor.kitchen_motion_occupancy",
+      "entity_id": "binary_sensor.kitchen_motion_occupancy",
+      "name": "Kitchen Fast PIR",
+      "floor": "main",
+      "host_room": "Kitchen",
+      "sensor_type": "pir_motion",
+      "model_preset": "sonoff_snzb_03pr2",
+      "x": 660,
+      "y": 180,
+      "heading_deg": 180,
+      "fov_deg": 110,
+      "range_px": 220
+    },
+    {
+      "id": "binary_sensor.living_room_motion_occupancy",
+      "entity_id": "binary_sensor.living_room_motion_occupancy",
+      "name": "Living Room Fast PIR",
+      "floor": "main",
+      "host_room": "Living Room",
+      "sensor_type": "pir_motion",
+      "model_preset": "sonoff_snzb_03pr2",
+      "x": 195,
+      "y": 180,
+      "heading_deg": 90,
+      "fov_deg": 110,
+      "range_px": 220
+    },
+    {
+      "id": "binary_sensor.dining_room_motion_occupancy",
+      "entity_id": "binary_sensor.dining_room_motion_occupancy",
+      "name": "Dining Room Fast PIR",
+      "floor": "main",
+      "host_room": "Dining Room",
+      "sensor_type": "pir_motion",
+      "model_preset": "sonoff_snzb_03pr2",
+      "x": 445,
+      "y": 155,
+      "heading_deg": 180,
+      "fov_deg": 110,
+      "range_px": 180
+    },
+    {
+      "id": "binary_sensor.master_bedroom_motion_occupancy",
+      "entity_id": "binary_sensor.master_bedroom_motion_occupancy",
+      "name": "Master Bedroom Fast PIR",
+      "floor": "upstairs",
+      "host_room": "Master Bedroom",
+      "sensor_type": "pir_motion",
+      "model_preset": "sonoff_snzb_03pr2",
+      "x": 205,
+      "y": 190,
+      "heading_deg": 90,
+      "fov_deg": 110,
+      "range_px": 240
+    },
+    {
+      "id": "binary_sensor.master_bathroom_motion_occupancy",
+      "entity_id": "binary_sensor.master_bathroom_motion_occupancy",
+      "name": "Master Bathroom Fast PIR",
+      "floor": "upstairs",
+      "host_room": "Master Bathroom",
+      "sensor_type": "pir_motion",
+      "model_preset": "sonoff_snzb_03pr2",
+      "x": 142,
+      "y": 422,
+      "heading_deg": 0,
+      "fov_deg": 110,
+      "range_px": 180
+    },
+    {
+      "id": "binary_sensor.upstairs_hallway_motion_occupancy",
+      "entity_id": "binary_sensor.upstairs_hallway_motion_occupancy",
+      "name": "Upstairs Hallway Fast PIR",
+      "floor": "upstairs",
+      "host_room": "Upstairs Hallway & Stairs",
+      "sensor_type": "pir_motion",
+      "model_preset": "sonoff_snzb_03pr2",
+      "x": 485,
+      "y": 295,
+      "heading_deg": 90,
+      "fov_deg": 110,
+      "range_px": 200
+    },
+    {
+      "id": "binary_sensor.office_motion_occupancy",
+      "entity_id": "binary_sensor.office_motion_occupancy",
+      "name": "Office Fast PIR",
+      "floor": "upstairs",
+      "host_room": "Office",
+      "sensor_type": "pir_motion",
+      "model_preset": "sonoff_snzb_03pr2",
+      "x": 780,
+      "y": 410,
+      "heading_deg": 180,
+      "fov_deg": 110,
+      "range_px": 220
+    },
+    {
+      "id": "binary_sensor.laundry_room_pir_motion",
+      "entity_id": "binary_sensor.laundry_room_pir_motion",
+      "name": "Laundry Room Fast PIR",
+      "floor": "main",
+      "host_room": "Laundry Room",
+      "sensor_type": "pir_motion",
+      "model_preset": "ring_alarm_pir_gen2",
+      "x": 285,
+      "y": 467,
+      "heading_deg": 90,
+      "fov_deg": 90,
+      "range_px": 160
+    },
+    {
+      "id": "binary_sensor.upstairs_stairs_bottom_motion",
+      "entity_id": "binary_sensor.upstairs_stairs_bottom_motion",
+      "name": "Upstairs Stairs PIR",
+      "floor": "upstairs",
+      "host_room": "Upstairs Hallway & Stairs",
+      "sensor_type": "pir_motion",
+      "model_preset": "wyze_sense_pir",
+      "x": 485,
+      "y": 295,
+      "heading_deg": 270,
+      "fov_deg": 110,
+      "range_px": 160
+    },
+    {
+      "id": "binary_sensor.basement_stairs_top_motion",
+      "entity_id": "binary_sensor.basement_stairs_top_motion",
+      "name": "Basement Stairs Top PIR",
+      "floor": "main",
+      "host_room": "Front Entry",
+      "sensor_type": "pir_motion",
+      "model_preset": "wyze_sense_pir",
+      "x": 140,
+      "y": 412,
+      "heading_deg": 90,
+      "fov_deg": 110,
+      "range_px": 160
+    },
+    {
+      "id": "binary_sensor.basement_stairs_bottom_motion",
+      "entity_id": "binary_sensor.basement_stairs_bottom_motion",
+      "name": "Basement Stairs Bottom PIR",
+      "floor": "basement",
+      "host_room": "Basement Play Area",
+      "sensor_type": "pir_motion",
+      "model_preset": "wyze_sense_pir",
+      "x": 710,
+      "y": 195,
+      "heading_deg": 90,
+      "fov_deg": 110,
+      "range_px": 160
+    },
+    {
+      "id": "binary_sensor.front_door",
+      "entity_id": "binary_sensor.front_door",
+      "name": "Front Door Contact",
+      "floor": "main",
+      "host_room": "Front Entry",
+      "sensor_type": "door_contact",
+      "model_preset": "ring_contact_sensor",
+      "x": 140,
+      "y": 412,
+      "heading_deg": 0,
+      "fov_deg": 0,
+      "range_px": 0
+    },
+    {
+      "id": "binary_sensor.laundry_room_door",
+      "entity_id": "binary_sensor.laundry_room_door",
+      "name": "Laundry Room Door Contact",
+      "floor": "main",
+      "host_room": "Laundry Room",
+      "sensor_type": "door_contact",
+      "model_preset": "ring_contact_sensor",
+      "x": 285,
+      "y": 467,
+      "heading_deg": 0,
+      "fov_deg": 0,
+      "range_px": 0
+    },
+    {
+      "id": "binary_sensor.back_door",
+      "entity_id": "binary_sensor.back_door",
+      "name": "Back Door Contact",
+      "floor": "main",
+      "host_room": "Kitchen",
+      "sensor_type": "door_contact",
+      "model_preset": "ring_contact_sensor",
+      "x": 660,
+      "y": 180,
+      "heading_deg": 0,
+      "fov_deg": 0,
+      "range_px": 0
+    },
+    {
+      "id": "binary_sensor.garage_side_door",
+      "entity_id": "binary_sensor.garage_side_door",
+      "name": "Garage Side Door Contact",
+      "floor": "main",
+      "host_room": "Garage",
+      "sensor_type": "door_contact",
+      "model_preset": "ring_contact_sensor",
+      "x": 860,
+      "y": 297,
+      "heading_deg": 0,
+      "fov_deg": 0,
+      "range_px": 0
+    },
+    {
+      "id": "cover.garage_door",
+      "entity_id": "cover.garage_door",
+      "name": "Garage Door",
+      "floor": "main",
+      "host_room": "Garage",
+      "sensor_type": "door_contact",
+      "model_preset": null,
+      "x": 860,
+      "y": 297,
+      "heading_deg": 0,
+      "fov_deg": 0,
+      "range_px": 0
+    }
+  ],
+  "ble_proxies": [
+    {
+      "id": "living_room_ble_proxy",
+      "name": "Living Room BLE Proxy",
+      "floor": "main",
+      "host_room": "Living Room",
+      "model_preset": "esphome_ble_proxy",
+      "x": 195,
+      "y": 180,
+      "radius_px": 210
+    },
+    {
+      "id": "dining_room_ble_proxy",
+      "name": "Dining Room BLE Proxy",
+      "floor": "main",
+      "host_room": "Dining Room",
+      "model_preset": "esphome_ble_proxy",
+      "x": 445,
+      "y": 155,
+      "radius_px": 210
+    },
+    {
+      "id": "family_room_ble_proxy",
+      "name": "Family Room BLE Proxy",
+      "floor": "main",
+      "host_room": "Family Room",
+      "model_preset": "esphome_ble_proxy",
+      "x": 555,
+      "y": 412,
+      "radius_px": 210
+    },
+    {
+      "id": "master_bedroom_ble_proxy",
+      "name": "Master Bedroom BLE Proxy",
+      "floor": "upstairs",
+      "host_room": "Master Bedroom",
+      "model_preset": "esphome_ble_proxy",
+      "x": 205,
+      "y": 190,
+      "radius_px": 210
+    },
+    {
+      "id": "kids_room_ble_proxy",
+      "name": "Kids Room BLE Proxy",
+      "floor": "upstairs",
+      "host_room": "Kids Room",
+      "model_preset": "esphome_ble_proxy",
+      "x": 485,
+      "y": 150,
+      "radius_px": 210
+    },
+    {
+      "id": "guest_room_ble_proxy",
+      "name": "Guest Room BLE Proxy",
+      "floor": "upstairs",
+      "host_room": "Guest Room",
+      "model_preset": "esphome_ble_proxy",
+      "x": 780,
+      "y": 177,
+      "radius_px": 210
+    },
+    {
+      "id": "office_ble_proxy",
+      "name": "Office BLE Proxy",
+      "floor": "upstairs",
+      "host_room": "Office",
+      "model_preset": "esphome_ble_proxy",
+      "x": 780,
+      "y": 410,
+      "radius_px": 210
+    },
+    {
+      "id": "basement_theater_ble_proxy",
+      "name": "Basement Theater BLE Proxy",
+      "floor": "basement",
+      "host_room": "Basement Theater",
+      "model_preset": "esphome_ble_proxy",
+      "x": 260,
+      "y": 195,
+      "radius_px": 210
+    },
+    {
+      "id": "basement_play_ble_proxy",
+      "name": "Basement Play Area BLE Proxy",
+      "floor": "basement",
+      "host_room": "Basement Play Area",
+      "model_preset": "esphome_ble_proxy",
+      "x": 710,
+      "y": 195,
+      "radius_px": 210
+    },
+    {
+      "id": "storage_room_ble_proxy",
+      "name": "Storage Room BLE Proxy",
+      "floor": "basement",
+      "host_room": "Storage Room",
+      "model_preset": "host_bluetooth_hci",
+      "x": 615,
+      "y": 427,
+      "radius_px": 210
+    },
+    {
+      "id": "kitchen_ble_proxy",
+      "name": "Kitchen BLE Proxy",
+      "floor": "main",
+      "host_room": "Kitchen",
+      "model_preset": "esphome_ble_proxy",
+      "x": 660,
+      "y": 180,
+      "radius_px": 210
+    }
+  ],
+  "rooms": [
+    {
+      "id": "living_room",
+      "name": "Living Room",
+      "floor": "main",
+      "room_type": "room",
+      "x": 50,
+      "y": 65,
+      "width": 290,
+      "height": 230,
+      "notes": "Synthetic main floor living room.",
+      "entryways": [
+        {
+          "id": "pass_lr_dr",
+          "wall": "right",
+          "offset": 40,
+          "width": 100,
+          "type": "open_passage",
+          "target_room": "Dining Room"
+        },
+        {
+          "id": "pass_lr_fe",
+          "wall": "bottom",
+          "offset": 40,
+          "width": 100,
+          "type": "open_passage",
+          "target_room": "Front Entry"
+        }
+      ]
+    },
+    {
+      "id": "dining_room",
+      "name": "Dining Room",
+      "floor": "main",
+      "room_type": "room",
+      "x": 340,
+      "y": 65,
+      "width": 210,
+      "height": 180,
+      "notes": "Synthetic main floor dining room.",
+      "entryways": [
+        {
+          "id": "pass_dr_lr",
+          "wall": "left",
+          "offset": 40,
+          "width": 100,
+          "type": "open_passage",
+          "target_room": "Living Room"
+        },
+        {
+          "id": "pass_dr_kit",
+          "wall": "right",
+          "offset": 40,
+          "width": 100,
+          "type": "open_passage",
+          "target_room": "Kitchen"
+        }
+      ]
+    },
+    {
+      "id": "kitchen",
+      "name": "Kitchen",
+      "floor": "main",
+      "room_type": "room",
+      "x": 550,
+      "y": 65,
+      "width": 220,
+      "height": 230,
+      "notes": "Synthetic main floor kitchen.",
+      "entryways": [
+        {
+          "id": "pass_kit_dr",
+          "wall": "left",
+          "offset": 40,
+          "width": 100,
+          "type": "open_passage",
+          "target_room": "Dining Room"
+        },
+        {
+          "id": "pass_kit_fr",
+          "wall": "bottom",
+          "offset": 30,
+          "width": 160,
+          "type": "open_passage",
+          "target_room": "Family Room"
+        }
+      ]
+    },
+    {
+      "id": "front_entry",
+      "name": "Front Entry",
+      "floor": "main",
+      "room_type": "room",
+      "x": 50,
+      "y": 295,
+      "width": 180,
+      "height": 235,
+      "notes": "Synthetic front entry.",
+      "entryways": [
+        {
+          "id": "pass_fe_lr",
+          "wall": "top",
+          "offset": 40,
+          "width": 100,
+          "type": "open_passage",
+          "target_room": "Living Room"
+        },
+        {
+          "id": "door_fe_powder",
+          "wall": "right",
+          "offset": 30,
+          "width": 40,
+          "type": "door",
+          "target_room": "Powder Bath"
+        },
+        {
+          "id": "door_fe_laundry",
+          "wall": "right",
+          "offset": 140,
+          "width": 40,
+          "type": "door",
+          "target_room": "Laundry Room"
+        },
+        {
+          "id": "door_front_ext",
+          "wall": "bottom",
+          "offset": 65,
+          "width": 50,
+          "type": "door",
+          "target_room": "Exterior"
+        }
+      ]
+    },
+    {
+      "id": "powder_bath",
+      "name": "Powder Bath",
+      "floor": "main",
+      "room_type": "room",
+      "x": 230,
+      "y": 295,
+      "width": 110,
+      "height": 110,
+      "notes": "Synthetic half bath.",
+      "entryways": [
+        {
+          "id": "door_powder_fe",
+          "wall": "left",
+          "offset": 30,
+          "width": 40,
+          "type": "door",
+          "target_room": "Front Entry"
+        }
+      ]
+    },
+    {
+      "id": "laundry_room",
+      "name": "Laundry Room",
+      "floor": "main",
+      "room_type": "room",
+      "x": 230,
+      "y": 405,
+      "width": 110,
+      "height": 125,
+      "notes": "Synthetic laundry room.",
+      "entryways": [
+        {
+          "id": "door_laundry_fe",
+          "wall": "left",
+          "offset": 30,
+          "width": 40,
+          "type": "door",
+          "target_room": "Front Entry"
+        },
+        {
+          "id": "door_laundry_fr",
+          "wall": "right",
+          "offset": 40,
+          "width": 45,
+          "type": "door",
+          "target_room": "Family Room"
+        }
+      ]
+    },
+    {
+      "id": "family_room",
+      "name": "Family Room",
+      "floor": "main",
+      "room_type": "room",
+      "x": 340,
+      "y": 295,
+      "width": 430,
+      "height": 235,
+      "notes": "Synthetic family room.",
+      "entryways": [
+        {
+          "id": "pass_fr_kit",
+          "wall": "top",
+          "offset": 240,
+          "width": 160,
+          "type": "open_passage",
+          "target_room": "Kitchen"
+        },
+        {
+          "id": "door_fr_laundry",
+          "wall": "left",
+          "offset": 150,
+          "width": 45,
+          "type": "door",
+          "target_room": "Laundry Room"
+        },
+        {
+          "id": "door_fr_garage",
+          "wall": "right",
+          "offset": 90,
+          "width": 45,
+          "type": "door",
+          "target_room": "Garage"
+        }
+      ]
+    },
+    {
+      "id": "garage",
+      "name": "Garage",
+      "floor": "main",
+      "room_type": "room",
+      "x": 770,
+      "y": 65,
+      "width": 180,
+      "height": 465,
+      "notes": "Synthetic garage.",
+      "entryways": [
+        {
+          "id": "door_garage_fr",
+          "wall": "left",
+          "offset": 320,
+          "width": 45,
+          "type": "door",
+          "target_room": "Family Room"
+        }
+      ]
+    },
+    {
+      "id": "master_bedroom",
+      "name": "Master Bedroom",
+      "floor": "upstairs",
+      "room_type": "room",
+      "x": 50,
+      "y": 65,
+      "width": 310,
+      "height": 250,
+      "notes": "Synthetic master bedroom.",
+      "entryways": [
+        {
+          "id": "door_mb_uhall",
+          "wall": "right",
+          "offset": 180,
+          "width": 45,
+          "type": "door",
+          "target_room": "Upstairs Hallway & Stairs"
+        },
+        {
+          "id": "door_mb_mbath",
+          "wall": "bottom",
+          "offset": 70,
+          "width": 45,
+          "type": "door",
+          "target_room": "Master Bathroom"
+        },
+        {
+          "id": "door_mb_wic",
+          "wall": "bottom",
+          "offset": 210,
+          "width": 40,
+          "type": "door",
+          "target_room": "Master W.I.C"
+        }
+      ]
+    },
+    {
+      "id": "master_bathroom",
+      "name": "Master Bathroom",
+      "floor": "upstairs",
+      "room_type": "room",
+      "x": 50,
+      "y": 315,
+      "width": 185,
+      "height": 215,
+      "notes": "Synthetic master bathroom.",
+      "entryways": [
+        {
+          "id": "door_mbath_mb",
+          "wall": "top",
+          "offset": 70,
+          "width": 45,
+          "type": "door",
+          "target_room": "Master Bedroom"
+        }
+      ],
+      "svg_path": "M 50,315 L 235,315 L 235,530 L 50,530 Z"
+    },
+    {
+      "id": "master_wic",
+      "name": "Master W.I.C",
+      "floor": "upstairs",
+      "room_type": "room",
+      "x": 235,
+      "y": 315,
+      "width": 125,
+      "height": 215,
+      "notes": "Synthetic walk-in closet.",
+      "entryways": [
+        {
+          "id": "door_wic_mb",
+          "wall": "top",
+          "offset": 25,
+          "width": 40,
+          "type": "door",
+          "target_room": "Master Bedroom"
+        }
+      ]
+    },
+    {
+      "id": "kids_room",
+      "name": "Kids Room",
+      "floor": "upstairs",
+      "room_type": "room",
+      "x": 360,
+      "y": 65,
+      "width": 250,
+      "height": 170,
+      "notes": "Synthetic kids room.",
+      "entryways": [
+        {
+          "id": "door_kids_uhall",
+          "wall": "bottom",
+          "offset": 100,
+          "width": 45,
+          "type": "door",
+          "target_room": "Upstairs Hallway & Stairs"
+        }
+      ],
+      "svg_path": "M 360,65 L 610,65 L 610,235 L 360,235 Z"
+    },
+    {
+      "id": "upstairs_hallway",
+      "name": "Upstairs Hallway & Stairs",
+      "floor": "upstairs",
+      "room_type": "transit",
+      "x": 360,
+      "y": 235,
+      "width": 250,
+      "height": 120,
+      "notes": "Synthetic upstairs hallway.",
+      "entryways": [
+        {
+          "id": "door_uhall_mb",
+          "wall": "left",
+          "offset": 10,
+          "width": 45,
+          "type": "door",
+          "target_room": "Master Bedroom"
+        },
+        {
+          "id": "door_uhall_kids",
+          "wall": "top",
+          "offset": 100,
+          "width": 45,
+          "type": "door",
+          "target_room": "Kids Room"
+        },
+        {
+          "id": "door_uhall_ubath",
+          "wall": "bottom",
+          "offset": 100,
+          "width": 45,
+          "type": "door",
+          "target_room": "Upstairs Bathroom"
+        },
+        {
+          "id": "door_uhall_guest",
+          "wall": "right",
+          "offset": 10,
+          "width": 45,
+          "type": "door",
+          "target_room": "Guest Room"
+        },
+        {
+          "id": "door_uhall_office",
+          "wall": "right",
+          "offset": 65,
+          "width": 45,
+          "type": "door",
+          "target_room": "Office"
+        }
+      ]
+    },
+    {
+      "id": "upstairs_bathroom",
+      "name": "Upstairs Bathroom",
+      "floor": "upstairs",
+      "room_type": "room",
+      "x": 360,
+      "y": 355,
+      "width": 250,
+      "height": 175,
+      "notes": "Synthetic upstairs bathroom.",
+      "entryways": [
+        {
+          "id": "door_ubath_uhall",
+          "wall": "top",
+          "offset": 100,
+          "width": 45,
+          "type": "door",
+          "target_room": "Upstairs Hallway & Stairs"
+        }
+      ],
+      "svg_path": "M 360,355 L 610,355 L 610,530 L 360,530 Z"
+    },
+    {
+      "id": "guest_room",
+      "name": "Guest Room",
+      "floor": "upstairs",
+      "room_type": "room",
+      "x": 610,
+      "y": 65,
+      "width": 340,
+      "height": 225,
+      "notes": "Synthetic guest room.",
+      "entryways": [
+        {
+          "id": "door_guest_uhall",
+          "wall": "left",
+          "offset": 180,
+          "width": 45,
+          "type": "door",
+          "target_room": "Upstairs Hallway & Stairs"
+        }
+      ],
+      "svg_path": "M 610,65 L 950,65 L 950,290 L 610,290 Z"
+    },
+    {
+      "id": "office",
+      "name": "Office",
+      "floor": "upstairs",
+      "room_type": "room",
+      "x": 610,
+      "y": 290,
+      "width": 340,
+      "height": 240,
+      "notes": "Synthetic office.",
+      "entryways": [
+        {
+          "id": "door_office_uhall",
+          "wall": "left",
+          "offset": 10,
+          "width": 45,
+          "type": "door",
+          "target_room": "Upstairs Hallway & Stairs"
+        }
+      ]
+    },
+    {
+      "id": "basement_theater",
+      "name": "Basement Theater",
+      "floor": "basement",
+      "room_type": "room",
+      "x": 50,
+      "y": 65,
+      "width": 420,
+      "height": 260,
+      "notes": "Synthetic basement theater.",
+      "entryways": [
+        {
+          "id": "pass_bt_bp",
+          "wall": "right",
+          "offset": 30,
+          "width": 200,
+          "type": "open_passage",
+          "target_room": "Basement Play Area"
+        }
+      ]
+    },
+    {
+      "id": "basement_play_area",
+      "name": "Basement Play Area",
+      "floor": "basement",
+      "room_type": "room",
+      "x": 470,
+      "y": 65,
+      "width": 480,
+      "height": 260,
+      "notes": "Synthetic basement play area.",
+      "entryways": [
+        {
+          "id": "pass_bp_bt",
+          "wall": "left",
+          "offset": 30,
+          "width": 200,
+          "type": "open_passage",
+          "target_room": "Basement Theater"
+        },
+        {
+          "id": "door_bp_bbath",
+          "wall": "bottom",
+          "offset": 10,
+          "width": 45,
+          "type": "door",
+          "target_room": "Basement Bathroom"
+        },
+        {
+          "id": "door_bp_storage",
+          "wall": "bottom",
+          "offset": 120,
+          "width": 60,
+          "type": "door",
+          "target_room": "Storage Room"
+        }
+      ]
+    },
+    {
+      "id": "basement_bathroom",
+      "name": "Basement Bathroom",
+      "floor": "basement",
+      "room_type": "transit",
+      "x": 50,
+      "y": 325,
+      "width": 230,
+      "height": 205,
+      "notes": "Synthetic basement bathroom.",
+      "entryways": [
+        {
+          "id": "door_bbath_bp",
+          "wall": "top",
+          "offset": 170,
+          "width": 45,
+          "type": "door",
+          "target_room": "Basement Play Area"
+        }
+      ]
+    },
+    {
+      "id": "storage_room",
+      "name": "Storage Room",
+      "floor": "basement",
+      "room_type": "room",
+      "x": 280,
+      "y": 325,
+      "width": 670,
+      "height": 205,
+      "notes": "Synthetic storage room.",
+      "entryways": [
+        {
+          "id": "door_storage_bp",
+          "wall": "top",
+          "offset": 310,
+          "width": 60,
+          "type": "door",
+          "target_room": "Basement Play Area"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "type": "open_passage",
+      "from_room": "Living Room",
+      "to_room": "Dining Room"
+    },
+    {
+      "type": "open_passage",
+      "from_room": "Living Room",
+      "to_room": "Front Entry"
+    },
+    {
+      "type": "open_passage",
+      "from_room": "Dining Room",
+      "to_room": "Kitchen"
+    },
+    {
+      "type": "open_passage",
+      "from_room": "Kitchen",
+      "to_room": "Family Room"
+    },
+    {
+      "type": "open_passage",
+      "from_room": "Kitchen",
+      "to_room": "Front Entry"
+    },
+    {
+      "type": "open_passage",
+      "from_room": "Front Entry",
+      "to_room": "Family Room"
+    },
+    {
+      "type": "door",
+      "from_room": "Front Entry",
+      "to_room": "Powder Bath"
+    },
+    {
+      "type": "door",
+      "from_room": "Front Entry",
+      "to_room": "Laundry Room"
+    },
+    {
+      "type": "stairs",
+      "from_room": "Front Entry",
+      "to_room": "Upstairs Hallway & Stairs"
+    },
+    {
+      "type": "stairs",
+      "from_room": "Front Entry",
+      "to_room": "Office"
+    },
+    {
+      "type": "door",
+      "from_room": "Family Room",
+      "to_room": "Laundry Room"
+    },
+    {
+      "type": "door",
+      "from_room": "Family Room",
+      "to_room": "Garage"
+    },
+    {
+      "type": "stairs",
+      "from_room": "Family Room",
+      "to_room": "Basement Play Area"
+    },
+    {
+      "type": "door",
+      "from_room": "Laundry Room",
+      "to_room": "Garage"
+    },
+    {
+      "type": "door",
+      "from_room": "Upstairs Hallway & Stairs",
+      "to_room": "Master Bedroom"
+    },
+    {
+      "type": "door",
+      "from_room": "Upstairs Hallway & Stairs",
+      "to_room": "Kids Room"
+    },
+    {
+      "type": "door",
+      "from_room": "Upstairs Hallway & Stairs",
+      "to_room": "Upstairs Bathroom"
+    },
+    {
+      "type": "door",
+      "from_room": "Upstairs Hallway & Stairs",
+      "to_room": "Guest Room"
+    },
+    {
+      "type": "door",
+      "from_room": "Upstairs Hallway & Stairs",
+      "to_room": "Office"
+    },
+    {
+      "type": "door",
+      "from_room": "Master Bedroom",
+      "to_room": "Master Bathroom"
+    },
+    {
+      "type": "door",
+      "from_room": "Master Bedroom",
+      "to_room": "Master W.I.C"
+    },
+    {
+      "type": "open_passage",
+      "from_room": "Basement Theater",
+      "to_room": "Basement Play Area"
+    },
+    {
+      "type": "door",
+      "from_room": "Basement Play Area",
+      "to_room": "Basement Bathroom"
+    },
+    {
+      "type": "door",
+      "from_room": "Basement Play Area",
+      "to_room": "Storage Room"
+    }
+  ]
+}
