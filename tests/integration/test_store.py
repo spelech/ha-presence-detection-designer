@@ -144,3 +144,93 @@ async def test_store_global_settings_and_remove_room(mock_hass):
     )
     assert gs4["ble_decider_enabled"] is True
     assert gs4["designer_ui_enabled"] is False
+
+
+def test_hmm_cache_invalidates_on_room_config_and_floorplan_changes(mock_hass):
+    """Updating sustaining_conditions or floorplan details rebuilds HMM without restart."""
+    store = PDDStore(mock_hass)
+    floorplan = {
+        "floors": [{"id": "main", "name": "Main"}],
+        "rooms": [
+            {"name": "Living Room", "floor": "main", "x": 0, "y": 0, "width": 200, "height": 200},
+            {"name": "Office", "floor": "main", "x": 200, "y": 0, "width": 200, "height": 200},
+        ],
+        "connections": [{"from_room": "Living Room", "to_room": "Office"}],
+        "cameras": [],
+        "sensors": [
+            {
+                "entity_id": "binary_sensor.lr_motion",
+                "host_room": "Living Room",
+                "floor": "main",
+                "sensor_type": "pir_motion",
+                "x": 50,
+                "y": 50,
+            }
+        ],
+    }
+    room_configs = {
+        "Living Room": {
+            "mode": "open",
+            "trigger_entities": ["binary_sensor.lr_motion"],
+            "sustaining_conditions": [
+                {
+                    "entity_id": "media_player.living_room_tv",
+                    "operator": "equals",
+                    "state": "on",
+                }
+            ],
+            "connected_rooms": ["Office"],
+        },
+        "Office": {
+            "mode": "open",
+            "trigger_entities": [],
+            "sustaining_conditions": [],
+            "connected_rooms": ["Living Room"],
+        },
+    }
+
+    hmm1 = store.get_or_create_hmm_engine(floorplan, room_configs)
+    # Identical inputs return the cached engine
+    assert store.get_or_create_hmm_engine(floorplan, room_configs) is hmm1
+
+    # Mark Office occupied to verify live beliefs are preserved across topology rebuilds
+    hmm1.occupied["Office"] = True
+    hmm1.log_odds["Office"] = 2.5
+
+    states = {"media_player.living_room_tv": "on"}
+    snaps1 = hmm1.step(now_ts=1000.0, state_getter=states.get)
+    assert snaps1["Living Room"].sustaining_active is True
+    assert "sustain:media_player.living_room_tv" in snaps1["Living Room"].active_drivers
+
+    # Clear sustaining_conditions on Living Room (same room keys, same sensor/camera counts)
+    updated_configs = {
+        "Living Room": {
+            **room_configs["Living Room"],
+            "sustaining_conditions": [],
+        },
+        "Office": dict(room_configs["Office"]),
+    }
+    hmm2 = store.get_or_create_hmm_engine(floorplan, updated_configs)
+    assert hmm2 is not hmm1
+    # Unrelated room belief state is preserved
+    assert hmm2.occupied["Office"] is True
+    assert hmm2.log_odds["Office"] == pytest.approx(hmm1.log_odds["Office"])
+
+    # Next HMM step immediately drops the removed sustain:* driver without HA restart
+    snaps2 = hmm2.step(now_ts=1002.0, state_getter=states.get)
+    assert snaps2["Living Room"].sustaining_active is False
+    assert "sustain:media_player.living_room_tv" not in snaps2["Living Room"].active_drivers
+
+    # Modifying sensor details in-place (same len(sensors)) also invalidates the cache
+    updated_floorplan = {
+        **floorplan,
+        "sensors": [
+            {
+                **floorplan["sensors"][0],
+                "entity_id": "binary_sensor.lr_motion_v2",
+                "x": 120,
+            }
+        ],
+    }
+    hmm3 = store.get_or_create_hmm_engine(updated_floorplan, updated_configs)
+    assert hmm3 is not hmm2
