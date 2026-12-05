@@ -25,6 +25,10 @@ ROOM_TYPE_DEFAULT_TIMEOUTS: dict[str, int] = {
     "theater": 240,
 }
 
+OPEN_PLAN_MAIN_ROOMS: frozenset[str] = frozenset(
+    {"Dining Room", "Living Room", "Kitchen", "Family Room", "Front Entry"}
+)
+
 # Whole-frame camera person entities that span into adjacent rooms/doorways/pathways
 SPILLOVER_CAMERA_ENTITIES: dict[str, list[str]] = {
     "Living Room": ["binary_sensor.living_room_person_occupancy"],
@@ -62,6 +66,7 @@ RECOMMENDED_INACTIVITY_TIMEOUTS: dict[str, int] = {
     "Master Bathroom": 600,
     "Upstairs Bathroom": 600,
     "Office": 240,
+    "Margot's Room": 300,
     "Kids Room": 300,
     "Guest Room": 300,
     "Basement Theater": 240,

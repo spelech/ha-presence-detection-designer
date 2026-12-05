@@ -19,6 +19,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+from ..spatial.floorplan_presets import OPEN_PLAN_MAIN_ROOMS
 from ..spatial.spatial_catalog import (
     CAMERA_WHOLE_FRAME_ENTITY,
     ROOM_DOG_OCCUPANCY_ENTITIES,
@@ -42,9 +43,7 @@ SLEEP_ROOMS: frozenset[str] = frozenset(
 )
 BATH_ROOMS: frozenset[str] = frozenset({"Master Bathroom", "Hallway Bathroom"})
 EXTERIOR_ENTRY_ROOMS: frozenset[str] = frozenset({"Garage", "Front Entry", "Kitchen"})
-OPEN_PLAN_MAIN_ROOMS: frozenset[str] = frozenset(
-    {"Dining Room", "Living Room", "Kitchen", "Family Room", "Front Entry"}
-)
+
 
 _L_MIN = -4.8
 _L_MAX = 4.6

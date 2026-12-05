@@ -107,7 +107,12 @@ async def async_configure_room(
         raise ValueError("config must be a non-empty object")
 
     merged = {**dict(coord.config), **config}
-    await async_apply_and_persist_room_config(hass, store, eid, merged, source="mcp_configure_room")
+    await async_apply_and_persist_room_config(
+        hass,
+        eid,
+        merged,
+        note="Updated via MCP pdd_configure_room",
+    )
     return {
         "status": "ok",
         "entry_id": eid,

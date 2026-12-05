@@ -13,6 +13,7 @@ from custom_components.presence_detection_designer.const import (
     CONF_BAYESIAN_OBSERVATIONS,
     CONF_BOUNDARY_ENTITIES,
     CONF_CONNECTED_ROOMS,
+    CONF_INACTIVITY_TIMEOUT,
     CONF_MODE,
     CONF_ROOM_NAME,
     CONF_TRIGGER_ENTITIES,
@@ -608,3 +609,74 @@ def test_ikea_vallhorn_and_wyze_sense_presets_and_dual_lobe_raycast():
         == "ring_alarm_pir_gen2"
     )
     assert "sonoff_snzb_03pr2" in DEVICE_MODEL_PRESETS
+
+
+def test_compile_preserves_curated_room_settings_and_strips_keypad_pirs():
+    """Verify Compile & Apply strips flaky keypad PIRs and preserves curated room settings."""
+    fp = get_default_floorplan()
+    for room in fp.get("rooms", []):
+        if room.get("name") == "Kids Room":
+            room["name"] = "Margot's Room"
+    compiled = compile_floorplan_topology(fp)
+    rules = compiled["compiled_room_rules"]
+
+    # Margot's Room uses 300s bedroom timeout when timeout is unset
+    assert rules["Margot's Room"]["recommended_inactivity_timeout"] == 300
+    updated_margot = apply_compiled_topology_to_config(
+        {
+            CONF_ROOM_NAME: "Margot's Room",
+            CONF_TRIGGER_ENTITIES: [],
+            CONF_BAYESIAN_OBSERVATIONS: {},
+        },
+        compiled,
+    )
+    assert updated_margot[CONF_INACTIVITY_TIMEOUT] == 300
+
+    # Front Entry with legacy keypad PIR in config: keypad PIR is stripped and never re-injected
+    fe_cfg = {
+        CONF_ROOM_NAME: "Front Entry",
+        CONF_MODE: str(Mode.BOUNDED),
+        CONF_BOUNDARY_ENTITIES: ["binary_sensor.front_door"],
+        CONF_TRIGGER_ENTITIES: [
+            "binary_sensor.basement_stairs_top_motion",
+            "binary_sensor.keypad_motion",
+        ],
+        CONF_BAYESIAN_OBSERVATIONS: {
+            "binary_sensor.keypad_motion": {"weight_preset": "strong"},
+            "binary_sensor.upper_level_keypad_motion": {"weight_preset": "strong"},
+        },
+    }
+    updated_fe = apply_compiled_topology_to_config(fe_cfg, compiled)
+    assert "binary_sensor.keypad_motion" not in updated_fe[CONF_TRIGGER_ENTITIES]
+    assert "binary_sensor.keypad_motion" not in updated_fe[CONF_BAYESIAN_OBSERVATIONS]
+    assert "binary_sensor.upper_level_keypad_motion" not in updated_fe[CONF_BAYESIAN_OBSERVATIONS]
+    assert "binary_sensor.basement_stairs_top_motion" in updated_fe[CONF_TRIGGER_ENTITIES]
+    # Open-plan Front Entry still enforces Mode.OPEN
+    assert updated_fe[CONF_MODE] == str(Mode.OPEN)
+    assert updated_fe[CONF_BOUNDARY_ENTITIES] == []
+
+    # Garage never re-injects garage_keypad_motion
+    garage_cfg = {
+        CONF_ROOM_NAME: "Garage",
+        CONF_TRIGGER_ENTITIES: ["binary_sensor.garage_keypad_motion"],
+        CONF_BAYESIAN_OBSERVATIONS: {},
+    }
+    updated_garage = apply_compiled_topology_to_config(garage_cfg, compiled)
+    assert "binary_sensor.garage_keypad_motion" not in updated_garage[CONF_TRIGGER_ENTITIES]
+    assert "binary_sensor.garage_keypad_motion" not in updated_garage[CONF_BAYESIAN_OBSERVATIONS]
+
+    # Curated Laundry Room settings (bounded + doorway boundary, connected_rooms, timeout=90) survive compile
+    laundry_cfg = {
+        CONF_ROOM_NAME: "Laundry Room",
+        CONF_MODE: str(Mode.BOUNDED),
+        CONF_BOUNDARY_ENTITIES: ["binary_sensor.laundry_room_door"],
+        CONF_CONNECTED_ROOMS: ["Garage", "Living Room"],
+        CONF_INACTIVITY_TIMEOUT: 90,
+        CONF_TRIGGER_ENTITIES: ["binary_sensor.laundry_room_ring_motion"],
+        CONF_BAYESIAN_OBSERVATIONS: {},
+    }
+    updated_laundry = apply_compiled_topology_to_config(laundry_cfg, compiled)
+    assert updated_laundry[CONF_MODE] == str(Mode.BOUNDED)
+    assert updated_laundry[CONF_BOUNDARY_ENTITIES] == ["binary_sensor.laundry_room_door"]
+    assert updated_laundry[CONF_CONNECTED_ROOMS] == ["Garage", "Living Room"]
+    assert updated_laundry[CONF_INACTIVITY_TIMEOUT] == 90

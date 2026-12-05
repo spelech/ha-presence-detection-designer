@@ -17,9 +17,13 @@ from ..const import (
     Mode,
 )
 from ..engine.sensor_reliability import temper_observation_dict_reliability
+from .floorplan_presets import OPEN_PLAN_MAIN_ROOMS
 
 _STALE_ENTITY_IDS: frozenset[str] = frozenset(
     {
+        "binary_sensor.keypad_motion",
+        "binary_sensor.garage_keypad_motion",
+        "binary_sensor.upper_level_keypad_motion",
         "binary_sensor.motion_detector_basement1",
         "binary_sensor.ratgdov25i_47a250_motion",
         "binary_sensor.motion_utility_room",
@@ -88,22 +92,8 @@ _ROOM_REQUIRED_PIRS: dict[str, list[tuple[str, str, str, float, float]]] = {
             0.90,
             0.05,
         ),
-        (
-            "binary_sensor.garage_keypad_motion",
-            "Garage Keypad Proximity Motion",
-            str(BayesianWeightPreset.STRONG),
-            0.88,
-            0.05,
-        ),
     ],
     "Front Entry": [
-        (
-            "binary_sensor.keypad_motion",
-            "Front Entry Keypad Proximity Motion",
-            str(BayesianWeightPreset.STRONG),
-            0.90,
-            0.05,
-        ),
         (
             "binary_sensor.basement_stairs_top_motion",
             "Basement Stairs Top Step Wyze PIR (938)",
@@ -196,13 +186,16 @@ def apply_compiled_topology_to_config(
     if not rules:
         return updated
 
-    updated[CONF_CONNECTED_ROOMS] = list(rules.get("connected_rooms", []))
+    if not updated.get(CONF_CONNECTED_ROOMS):
+        updated[CONF_CONNECTED_ROOMS] = list(rules.get("connected_rooms", []))
 
-    if not rules.get("can_be_bounded", False):
+    if not rules.get("can_be_bounded", False) and (
+        room_name in OPEN_PLAN_MAIN_ROOMS or not updated.get(CONF_BOUNDARY_ENTITIES)
+    ):
         updated[CONF_MODE] = str(Mode.OPEN)
         updated[CONF_BOUNDARY_ENTITIES] = []
 
-    if rules.get("recommended_inactivity_timeout"):
+    if updated.get(CONF_INACTIVITY_TIMEOUT) is None and rules.get("recommended_inactivity_timeout"):
         updated[CONF_INACTIVITY_TIMEOUT] = int(rules["recommended_inactivity_timeout"])
 
     spillover_eids = set(rules.get("spillover_entities_to_downgrade", []) or [])
