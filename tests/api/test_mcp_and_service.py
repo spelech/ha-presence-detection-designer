@@ -398,3 +398,45 @@ async def test_mcp_04_configure_room_persists_and_applies():
     coord.async_apply_config_in_place.assert_awaited_once()
     applied_cfg = coord.async_apply_config_in_place.await_args.args[0]
     assert applied_cfg["inactivity_timeout"] == 420
+
+
+@pytest.mark.requirement("MCP-01", category="MCP", req_type="PositiveFeature")
+@pytest.mark.asyncio
+async def test_mcp_01_explain_room_returns_natural_language_explanation():
+    """MCP-01: pdd_explain_room returns live natural-language explanation from RoomPresenceStateMachine."""
+    hass, store, coord = _build_env()
+
+    res = await async_dispatch_mcp_tool(
+        hass, store, "pdd_explain_room", {"room_name": "Master Bedroom"}
+    )
+
+    assert res["entry_id"] == "entry_mb"
+    assert res["room_name"] == "Master Bedroom"
+    assert isinstance(res["explanation"], str)
+    assert res["explanation"].strip() != ""
+    assert res["explanation"] == coord.state_machine.build_natural_language_explanation()
+    assert res["is_present"] is False
+    assert res["occupancy_state"] == str(coord.state_machine.state)
+    assert res["trigger_entities"] == ["binary_sensor.master_bed_person_occupancy"]
+    assert res["sustaining_conditions"] == []
+
+    # Also verify via Streamable HTTP JSON-RPC endpoint
+    view = PDDMCPView()
+    rpc_resp = await view.post(
+        _FakeRequest(
+            hass,
+            {
+                "jsonrpc": "2.0",
+                "id": 99,
+                "method": "tools/call",
+                "params": {
+                    "name": "pdd_explain_room",
+                    "arguments": {"room_name": "Master Bedroom"},
+                },
+            },
+        )
+    )
+    rpc_body = _decode_response(rpc_resp)
+    assert rpc_body["result"]["isError"] is False
+    parsed = json.loads(rpc_body["result"]["content"][0]["text"])
+    assert parsed["explanation"] == res["explanation"]

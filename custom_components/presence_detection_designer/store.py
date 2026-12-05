@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import copy
 import datetime
+import hashlib
+import json
 import logging
 from typing import Any
 
@@ -64,6 +66,63 @@ __all__ = [
 
 _LOGGER = logging.getLogger(__name__)
 
+_HMM_FLOORPLAN_KEYS: tuple[str, ...] = (
+    "rooms",
+    "connections",
+    "cameras",
+    "sensors",
+    "floor_wall_segments",
+)
+
+_HMM_ROOM_CONFIG_KEYS: tuple[str, ...] = (
+    "sustaining_conditions",
+    "trigger_entities",
+    "boundary_entities",
+    "mode",
+    "connected_rooms",
+    "num_doorways",
+    "bayesian_observations",
+    "camera_entity",
+    "edge_vision_entities",
+    "lighting_confidence_threshold",
+)
+
+
+def _compute_hmm_signature(
+    floorplan: dict[str, Any],
+    room_configs: dict[str, dict[str, Any]],
+    raw_params: Any,
+) -> str:
+    """Return deterministic SHA-256 digest of all HMM topology-relevant inputs."""
+    fp_sig: dict[str, Any] = {
+        "floors": [
+            str(fl.get("id", "")) for fl in (floorplan.get("floors") or []) if isinstance(fl, dict)
+        ],
+    }
+    for key in _HMM_FLOORPLAN_KEYS:
+        fp_sig[key] = floorplan.get(key)
+
+    rooms_sig: dict[str, dict[str, Any]] = {}
+    for room_name in sorted(room_configs.keys()):
+        cfg = room_configs.get(room_name)
+        if isinstance(cfg, dict):
+            rooms_sig[str(room_name)] = {k: cfg.get(k) for k in _HMM_ROOM_CONFIG_KEYS}
+        else:
+            rooms_sig[str(room_name)] = {}
+
+    params_sig = (
+        sorted((str(k), float(v)) for k, v in raw_params.items())
+        if isinstance(raw_params, dict)
+        else []
+    )
+    payload = {
+        "floorplan": fp_sig,
+        "rooms": rooms_sig,
+        "params": params_sig,
+    }
+    canonical = json.dumps(payload, sort_keys=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
 
 class PDDStore:
     """Persist and retrieve .storage state for Presence Detection Designer."""
@@ -87,27 +146,28 @@ class PDDStore:
         room_configs: dict[str, dict[str, Any]],
     ) -> HouseHMMEngine:
         """Return house-wide Coupled Log-Odds HMM engine, rebuilding if topology changed."""
-        fp_rooms = tuple(
-            str(r.get("name", ""))
-            for r in (floorplan.get("rooms") or [])
-            if isinstance(r, dict) and r.get("name")
-        )
-        fp_sens = len(floorplan.get("sensors") or [])
-        fp_cams = len(floorplan.get("cameras") or [])
-        cfg_rooms = tuple(sorted(room_configs.keys()))
         raw_params = self.global_settings.get("hmm_params")
-        params_sig = (
-            tuple(sorted((str(k), float(v)) for k, v in raw_params.items()))
-            if isinstance(raw_params, dict)
-            else ()
-        )
-        sig = (fp_rooms, fp_sens, fp_cams, cfg_rooms, params_sig)
+        sig = _compute_hmm_signature(floorplan, room_configs, raw_params)
         if self.hmm_engine is None or self._hmm_sig != sig:
+            prev_hmm = self.hmm_engine
             topo = HouseTopologyModel(floorplan, room_configs)
             params = dict(DEFAULT_HMM_PARAMS)
             if isinstance(raw_params, dict):
                 params.update({str(k): float(v) for k, v in raw_params.items()})
-            self.hmm_engine = HouseHMMEngine(topology=topo, params=params)
+            new_hmm = HouseHMMEngine(topology=topo, params=params)
+            if prev_hmm is not None:
+                for room in topo.tracked_rooms:
+                    if room in prev_hmm.log_odds:
+                        new_hmm.log_odds[room] = prev_hmm.log_odds[room]
+                        new_hmm.occupied[room] = prev_hmm.occupied[room]
+                        new_hmm.entered_at[room] = prev_hmm.entered_at[room]
+                        new_hmm.last_human_phys_ts[room] = prev_hmm.last_human_phys_ts[room]
+                        new_hmm.cam_active_ever[room] = prev_hmm.cam_active_ever[room]
+                        new_hmm.last_fresh_trigger_ts[room] = prev_hmm.last_fresh_trigger_ts[room]
+                        new_hmm.ambiguity_dwell_sec[room] = prev_hmm.ambiguity_dwell_sec[room]
+                        new_hmm.entry_confirmed[room] = prev_hmm.entry_confirmed[room]
+                        new_hmm.fast_correction_clear[room] = prev_hmm.fast_correction_clear[room]
+            self.hmm_engine = new_hmm
             self._hmm_sig = sig
         return self.hmm_engine
 

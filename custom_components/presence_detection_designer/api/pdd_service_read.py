@@ -222,7 +222,7 @@ def explain_room(hass: Any, store: Any, *, room_name: str) -> dict[str, Any]:
             float(getattr(snap, "probability_pct", sm.bayesian_probability_pct)), 1
         ),
         "summary": getattr(sm, "bayesian_summary", ""),
-        "explanation": sm.get_natural_language_explanation(),
+        "explanation": sm.build_natural_language_explanation(),
         "active_drivers": list(getattr(snap, "active_drivers", ()) or ()),
         "sustaining_active": bool(getattr(snap, "sustaining_active", False)),
         "trigger_entities": list(coord.config.get("trigger_entities") or []),
