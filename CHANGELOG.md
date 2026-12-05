@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.2](https://github.com/spelech/ha-presence-detection-designer/compare/v0.8.1...v0.8.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* **hmm,mcp:** invalidate HMM topology cache on config edits and fix pdd_explain_room ([#54](https://github.com/spelech/ha-presence-detection-designer/issues/54)) ([383b317](https://github.com/spelech/ha-presence-detection-designer/commit/383b31778593e628e7ff46fd4dd8a8dae1d5938d))
+* **privacy:** scrub personal floorplan geometry, hardcoded entity IDs, LAN IPs, and personal identifiers ([#55](https://github.com/spelech/ha-presence-detection-designer/issues/55)) ([832b73f](https://github.com/spelech/ha-presence-detection-designer/commit/832b73f74c2a804ee42cbc1955963addc6f64ae0))
+* **ui,entities:** add HMM/Private BLE card fallbacks and house mode switch/select entities ([#52](https://github.com/spelech/ha-presence-detection-designer/issues/52)) ([c3d5779](https://github.com/spelech/ha-presence-detection-designer/commit/c3d57791b2c80a8f38bc84cfa0b9b32b167cb6f1))
+
 ## [0.8.1](https://github.com/spelech/ha-presence-detection-designer/compare/v0.8.0...v0.8.1) (2026-12-05)
 
 
