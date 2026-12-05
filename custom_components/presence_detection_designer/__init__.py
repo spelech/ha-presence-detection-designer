@@ -30,7 +30,7 @@ from .store import async_get_store
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = ["binary_sensor", "sensor", "button", "switch"]
+PLATFORMS = ["binary_sensor", "sensor", "button", "switch", "select"]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -315,26 +315,10 @@ async def async_setup(hass: Any, config: dict[str, Any]) -> bool:
 
     async def handle_set_guest_mode(call: Any) -> None:
         """Enable or disable global Guest Mode across all rooms."""
-        from .spatial.house_perimeter import get_house_perimeter_tracker
+        from .spatial.perimeter_helpers import async_set_house_guest_mode
 
         enabled = bool(call.data.get("enabled", True))
-        tracker = get_house_perimeter_tracker(hass)
-        if enabled:
-            tracker.set_house_mode("guest", persist=False, notify_digest=False)
-        elif tracker.state.mode == "guest":
-            tracker.set_house_mode("occupied", persist=False, notify_digest=False)
-        store = await async_get_store(hass)
-        await store.async_save_global_settings(
-            {
-                "guest_mode_enabled": enabled,
-                "house_occupancy_mode": tracker.state.mode,
-                "house_occupant_count": tracker.state.count,
-            }
-        )
-        for coordinator in hass.data[DOMAIN].values():
-            if isinstance(coordinator, RoomPresenceCoordinator):
-                coordinator.async_refresh_all_states()
-                coordinator.async_update_listeners()
+        await async_set_house_guest_mode(hass, enabled)
 
     async def handle_clear_manual_intent(call: Any) -> None:
         """Reset manual switch / Google Assistant override state back to 'auto' for one or all rooms."""

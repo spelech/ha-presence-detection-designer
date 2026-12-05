@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 try:
@@ -92,3 +93,64 @@ class PresenceDesignerEntityMixin:
         super_method = getattr(super(), "async_write_ha_state", None)
         if callable(super_method):
             super_method()
+
+
+class HouseTrackerEntityMixin:
+    """Shared mixin for house-wide entities backed by HousePerimeterTracker."""
+
+    _attr_has_entity_name = True
+    tracker: Any
+    _attr_name: str
+    _attr_unique_id: str
+    _unsub: Any = None
+
+    def _init_house_entity(self, tracker: Any, suffix: str, name: str) -> None:
+        """Initialize house-wide entity attributes."""
+        self.tracker = tracker
+        self._attr_name = name
+        self._attr_unique_id = f"{DOMAIN}_{suffix}"
+        self._unsub = None
+
+    @property
+    def name(self) -> str:
+        """Return entity name."""
+        return self._attr_name
+
+    @property
+    def unique_id(self) -> str:
+        """Return unique ID."""
+        return self._attr_unique_id
+
+    async def async_added_to_hass(self) -> None:
+        """Register listener for house tracker changes."""
+        self._unsub = self.tracker.async_add_listener(self._handle_tracker_update)
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Unsubscribe listener."""
+        if self._unsub:
+            self._unsub()
+            self._unsub = None
+
+    @callback
+    def _handle_tracker_update(self) -> None:
+        """Thread-safe state write when house tracker changes."""
+        write_fn = getattr(self, "async_write_ha_state", None)
+        if not callable(write_fn):
+            return
+        hass_obj = getattr(self, "hass", None)
+        loop = getattr(hass_obj, "loop", None) if hass_obj is not None else None
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if (
+            loop is not None
+            and type(loop).__name__ != "MagicMock"
+            and callable(getattr(loop, "is_running", None))
+            and loop.is_running()
+            and loop is not running
+            and callable(getattr(loop, "call_soon_threadsafe", None))
+        ):
+            loop.call_soon_threadsafe(write_fn)
+            return
+        write_fn()

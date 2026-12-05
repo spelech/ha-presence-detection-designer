@@ -283,6 +283,62 @@ def persist_and_notify_headcount(
                         schedule_coro_safely(hass, res)
 
 
+async def _refresh_all_coordinators(hass: Any) -> None:
+    """Refresh all RoomPresenceCoordinator instances after a house-wide mode change."""
+    from ..const import DOMAIN
+    from ..engine.coordinator import RoomPresenceCoordinator
+
+    if not hass or not isinstance(getattr(hass, "data", None), dict):
+        return
+    for coord in hass.data.get(DOMAIN, {}).values():
+        if isinstance(coord, RoomPresenceCoordinator):
+            coord.async_refresh_all_states()
+            coord.async_update_listeners()
+
+
+async def async_set_house_guest_mode(hass: Any, enabled: bool) -> None:
+    """Enable or disable global Guest Mode across tracker, store, and room coordinators."""
+    from ..store import async_get_store
+    from .house_perimeter import get_house_perimeter_tracker
+
+    flag = bool(enabled)
+    tracker = get_house_perimeter_tracker(hass)
+    if flag:
+        tracker.set_house_mode("guest", persist=False, notify_digest=False)
+    elif tracker.state.mode == "guest":
+        tracker.set_house_mode("occupied", persist=False, notify_digest=False)
+    store = await async_get_store(hass)
+    await store.async_save_global_settings(
+        {
+            "guest_mode_enabled": flag,
+            "house_occupancy_mode": tracker.state.mode,
+            "house_occupant_count": tracker.state.count,
+        }
+    )
+    await _refresh_all_coordinators(hass)
+
+
+async def async_set_house_occupancy_mode(hass: Any, mode: str) -> None:
+    """Set canonical house occupancy mode across tracker, store, and room coordinators."""
+    from ..store import async_get_store
+    from .house_perimeter import get_house_perimeter_tracker
+
+    norm_mode = str(mode or "").strip().lower()
+    if norm_mode not in ("vacant", "occupied", "guest", "pet_only"):
+        raise ValueError(f"Invalid house occupancy mode: {mode!r}")
+    tracker = get_house_perimeter_tracker(hass)
+    tracker.set_house_mode(norm_mode, persist=False, notify_digest=False)
+    store = await async_get_store(hass)
+    await store.async_update_global_settings(
+        {
+            "house_occupancy_mode": tracker.state.mode,
+            "house_occupant_count": tracker.state.count,
+            "guest_mode_enabled": tracker.state.mode == "guest",
+        }
+    )
+    await _refresh_all_coordinators(hass)
+
+
 async def async_reset_house_vacancy(hass: Any, *, clear_rooms: bool = False) -> None:
     """Reset house occupancy mode to vacant (0) and optionally force-clear all occupied rooms."""
     from ..const import DOMAIN

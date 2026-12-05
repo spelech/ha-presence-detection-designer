@@ -93,6 +93,122 @@
     return tags.slice(0, 6);
   }
 
+  const STATE_PRIORITY = {
+    occupied_confirmed: 4,
+    occupied: 4,
+    occupied_likely: 3,
+    holding: 2,
+    cooling_down: 2,
+    grace: 2,
+    candidate: 1,
+    vacant: 0,
+  };
+
+  function resolveConclusion(bestEkf, activeRooms, occNum, occupantCountEid) {
+    if (bestEkf && bestEkf.pct >= 15 && bestEkf.room && bestEkf.room !== "None") {
+      return {
+        room: bestEkf.room,
+        entity: bestEkf.entity,
+        pct: bestEkf.pct,
+        state: bestEkf.state || "occupied_confirmed",
+        source: "ekf",
+        tone: bestEkf.pct >= 50 ? "green" : "blue",
+        pillText: `EKF ${Math.round(bestEkf.pct)}%`,
+        autoSelectFloor: bestEkf.pct >= 30,
+      };
+    }
+    const top = Array.isArray(activeRooms) && activeRooms.length ? activeRooms[0] : null;
+    if (top) {
+      const meta = STATE_META[top.state] || {
+        label: String(top.state || "occupied").replace(/_/g, " "),
+        tone: "blue",
+      };
+      const tone =
+        meta.tone && meta.tone !== "muted"
+          ? meta.tone
+          : top.pct >= 50
+          ? "green"
+          : top.pct >= 15
+          ? "blue"
+          : "";
+      return {
+        room: top.name,
+        entity: top.eid,
+        pct: top.pct,
+        state: top.state,
+        source: "hmm",
+        tone,
+        pillText: `${meta.label} ${Math.round(top.pct)}%`,
+        autoSelectFloor: top.pct >= 30 || top.state !== "vacant",
+      };
+    }
+    const occupiedHouse = Number.isFinite(occNum) && occNum > 0;
+    return {
+      room: occupiedHouse ? "None" : "Vacant",
+      entity: occupantCountEid,
+      pct: 0,
+      state: "vacant",
+      source: "none",
+      tone: "",
+      pillText: occupiedHouse ? "No Lock" : "All Clear",
+      autoSelectFloor: false,
+    };
+  }
+
+  function resolveBleValues(states, config, ekfTrack) {
+    const map = states || {};
+    let areaEid = config.ble_area;
+    let distEid = config.ble_distance;
+    let pblePrefix = null;
+
+    if (!map[areaEid]) {
+      const pbleTracker = Object.keys(map).find((eid) =>
+        eid.startsWith("device_tracker.private_ble_device_")
+      );
+      if (pbleTracker) {
+        areaEid = pbleTracker;
+        pblePrefix = pbleTracker.replace(/^device_tracker\./, "");
+      }
+    }
+
+    if (!map[distEid]) {
+      const pbleDist =
+        (pblePrefix && map[`sensor.${pblePrefix}_estimated_distance`]
+          ? `sensor.${pblePrefix}_estimated_distance`
+          : null) ||
+        Object.keys(map).find(
+          (eid) =>
+            eid.startsWith("sensor.private_ble_device_") && eid.endsWith("_estimated_distance")
+        );
+      if (pbleDist) distEid = pbleDist;
+    }
+
+    const bleArea = map[areaEid]?.state || "Unknown";
+    const bleFloor = map[config.ble_floor]?.state || ekfTrack?.floor || "—";
+    const bleDistRaw = parseFloat(map[distEid]?.state);
+    const distUnit = map[distEid]?.attributes?.unit_of_measurement;
+    const bleDist = Number.isNaN(bleDistRaw)
+      ? "—"
+      : `${bleDistRaw.toFixed(1)} ${distUnit || "ft"}`;
+    const bleScanner = map[config.ble_scanner]?.state || "—";
+    const bleRssiRaw = map[config.ble_rssi]?.state;
+    const bleRssi = bleRssiRaw && bleRssiRaw !== "unknown" ? `${bleRssiRaw} dBm` : "—";
+    const actP = map[config.active_proxies]?.state ?? ekfTrack?.active_proxy_count ?? "—";
+    const totP = map[config.total_proxies]?.state ?? "—";
+
+    return {
+      areaEid,
+      distEid,
+      bleArea,
+      bleFloor,
+      bleDist,
+      bleScanner,
+      bleRssi,
+      actP,
+      totP,
+    };
+  }
+
   class PddPresenceCard extends HTMLElement {
     constructor() {
       super();
@@ -720,6 +836,7 @@
       const activeRooms = [];
       const roomIndex = new Map();
       let bestEkf = { room: "None", pct: 0, entity: null, state: "vacant" };
+      let latestEkfTrack = null;
 
       for (const [eid, st] of Object.entries(h.states)) {
         if (!eid.startsWith("sensor.") || !eid.endsWith("_occupancy_probability")) continue;
@@ -731,6 +848,9 @@
           .replace(/\s*Occupancy Probability$/i, "")
           .trim();
         const ekf = Number(attrs.ekf_room_probability_pct || 0);
+        if (!latestEkfTrack && attrs.ekf_track && typeof attrs.ekf_track === "object") {
+          latestEkfTrack = attrs.ekf_track;
+        }
 
         const entry = {
           eid,
@@ -752,14 +872,26 @@
           activeRooms.push(entry);
         }
       }
-      activeRooms.sort((a, b) => b.pct - a.pct);
+      activeRooms.sort((a, b) => {
+        const pa = STATE_PRIORITY[a.state] ?? 0;
+        const pb = STATE_PRIORITY[b.state] ?? 0;
+        if (pb !== pa) return pb - pa;
+        return b.pct - a.pct;
+      });
+
+      const conclusion = resolveConclusion(
+        bestEkf,
+        activeRooms,
+        Number.isNaN(occNum) ? 0 : occNum,
+        c.occupant_count
+      );
 
       // Auto-select floor containing PDD's concluded room (until user manually clicks a tab)
-      if (this._floorplan && !this._userPickedFloor && bestEkf.pct >= 30) {
+      if (this._floorplan && !this._userPickedFloor && conclusion.autoSelectFloor) {
         const matchRoom = (this._floorplan.rooms || []).find(
           (r) =>
-            slugifyRoom(r.id) === slugifyRoom(bestEkf.room) ||
-            slugifyRoom(r.name) === slugifyRoom(bestEkf.room)
+            slugifyRoom(r.id) === slugifyRoom(conclusion.room) ||
+            slugifyRoom(r.name) === slugifyRoom(conclusion.room)
         );
         if (matchRoom && matchRoom.floor && matchRoom.floor !== this._selectedFloor) {
           this._selectedFloor = matchRoom.floor;
@@ -768,39 +900,35 @@
       }
 
       // Raw BLE values (for tucked-away drawer + mismatch indicator)
-      const bleArea = h.states[c.ble_area]?.state || "Unknown";
-      const bleFloor = h.states[c.ble_floor]?.state || "—";
-      const bleDistRaw = parseFloat(h.states[c.ble_distance]?.state);
-      const bleDist = Number.isNaN(bleDistRaw) ? "—" : `${bleDistRaw.toFixed(1)} ft`;
-      const bleScanner = h.states[c.ble_scanner]?.state || "—";
-      const bleRssiRaw = h.states[c.ble_rssi]?.state;
-      const bleRssi = bleRssiRaw && bleRssiRaw !== "unknown" ? `${bleRssiRaw} dBm` : "—";
-      const actP = h.states[c.active_proxies]?.state ?? "—";
-      const totP = h.states[c.total_proxies]?.state ?? "—";
+      const bleVals = resolveBleValues(h.states, c, latestEkfTrack);
+      const { areaEid, distEid, bleArea, bleFloor, bleDist, bleScanner, bleRssi, actP, totP } =
+        bleVals;
 
+      const isKnownRoomArea =
+        bleArea !== "Unknown" &&
+        !["home", "not_home", "away", "unknown", "unavailable"].includes(bleArea.toLowerCase());
       const mismatch =
         bestEkf.pct >= 30 &&
-        bleArea !== "Unknown" &&
+        isKnownRoomArea &&
         bleArea.toLowerCase() !== bestEkf.room.toLowerCase();
       this.shadowRoot.querySelector(".ble-dot").classList.toggle("show", mismatch);
 
       // Prominent PDD Conclusion Banner
       const conc = this.shadowRoot.querySelector(".conclusion");
-      const concTone = bestEkf.pct >= 50 ? "green" : bestEkf.pct >= 15 ? "blue" : "";
       conc.innerHTML = `
         <div class="c-main">
           <div class="c-label">${c.person_name} · PDD Conclusion</div>
-          <div class="c-room">${bestEkf.room}</div>
+          <div class="c-room">${conclusion.room}</div>
         </div>
-        <span class="pill ${concTone}">${bestEkf.pct > 0 ? `EKF ${Math.round(bestEkf.pct)}%` : "No Lock"}</span>
+        <span class="pill ${conclusion.tone}">${conclusion.pillText}</span>
       `;
-      conc.onclick = () => this._openMoreInfo(bestEkf.entity || c.occupant_count);
+      conc.onclick = () => this._openMoreInfo(conclusion.entity || c.occupant_count);
 
       // Tucked-away BLE Drawer
       const bleEl = this.shadowRoot.querySelector(".ble-drawer");
       const bleItems = [
-        { k: "Raw BLE Area", v: bleArea, eid: c.ble_area },
-        { k: "Distance", v: bleDist, eid: c.ble_distance },
+        { k: "Raw BLE Area", v: bleArea, eid: areaEid },
+        { k: "Distance", v: bleDist, eid: distEid },
         { k: "Winning Scanner", v: bleScanner, eid: c.ble_scanner },
         { k: "RSSI", v: bleRssi, eid: c.ble_rssi },
         { k: "BLE Floor", v: bleFloor, eid: c.ble_floor },
