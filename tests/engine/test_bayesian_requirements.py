@@ -153,7 +153,7 @@ def test_build_effective_observations_empty_bootstrap_demotes_sustaining(obs_val
 def test_single_pass_cooldown_tempering_exact_and_no_runtime_double_temper() -> None:
     """@requirement BAYES-03: Cooldown tempering applies exact weights once and is never double-tempered at runtime."""
     eco_motion = {
-        "entity_id": "binary_sensor.office_motion",
+        "entity_id": "binary_sensor.office_ecobee_motion",
         "preset": "moderate",
         "prob_given_true": 0.78,
         "prob_given_false": 0.08,
@@ -195,7 +195,7 @@ def test_single_pass_signal_tempering_for_non_human_exclusive() -> None:
 def test_supporting_floor_repair_and_boundary() -> None:
     """@requirement BAYES-03: Legacy < 0.50 supporting floor repairs to 0.55 base before tempering; == 0.50 is not repaired."""
     eco_occ = {
-        "entity_id": "binary_sensor.office_occupancy",
+        "entity_id": "binary_sensor.office_ecobee_occupancy",
         "preset": "supporting",
         "prob_given_true": 0.45,
         "prob_given_false": 0.20,
@@ -227,7 +227,7 @@ def test_asymmetric_negative_evidence_camera_pir_off_neutral() -> None:
         {"entity_id": "binary_sensor.office_camera_person_occupancy", "preset": "strong"},
         {"entity_id": "binary_sensor.office_pir", "preset": "moderate"},
         {
-            "entity_id": "sensor.steve_ble_area",
+            "entity_id": "sensor.resident_a_ble_area",
             "preset": "strong",
             "operator": "equals",
             "state": "Office",
@@ -237,7 +237,7 @@ def test_asymmetric_negative_evidence_camera_pir_off_neutral() -> None:
     states_neutral = {
         "binary_sensor.office_camera_person_occupancy": SimpleNamespace(state="off", attributes={}),
         "binary_sensor.office_pir": SimpleNamespace(state="off", attributes={}),
-        "sensor.steve_ble_area": SimpleNamespace(state="unavailable", attributes={}),
+        "sensor.resident_a_ble_area": SimpleNamespace(state="unavailable", attributes={}),
     }
     res_neutral = evaluate_bayesian(
         observations=obs,
@@ -251,7 +251,7 @@ def test_asymmetric_negative_evidence_camera_pir_off_neutral() -> None:
     # When BLE is in another known room with penalize_when_off=True, BLE applies negative LR < 1.0
     # while camera/PIR off remain neutral (LR == 1.0)
     states_ble_away = dict(states_neutral)
-    states_ble_away["sensor.steve_ble_area"] = SimpleNamespace(state="Kitchen", attributes={})
+    states_ble_away["sensor.resident_a_ble_area"] = SimpleNamespace(state="Kitchen", attributes={})
     res_penalized = evaluate_bayesian(
         observations=obs,
         state_getter=lambda eid: states_ble_away.get(eid),
@@ -261,5 +261,5 @@ def test_asymmetric_negative_evidence_camera_pir_off_neutral() -> None:
     by_eid = {item["entity_id"]: item for item in res_penalized.inactive_observations}
     assert by_eid["binary_sensor.office_camera_person_occupancy"]["likelihood_ratio"] == 1.0
     assert by_eid["binary_sensor.office_pir"]["likelihood_ratio"] == 1.0
-    assert by_eid["sensor.steve_ble_area"]["likelihood_ratio"] < 1.0
-    assert by_eid["sensor.steve_ble_area"]["probability_delta_pct"] < 0.0
+    assert by_eid["sensor.resident_a_ble_area"]["likelihood_ratio"] < 1.0
+    assert by_eid["sensor.resident_a_ble_area"]["probability_delta_pct"] < 0.0

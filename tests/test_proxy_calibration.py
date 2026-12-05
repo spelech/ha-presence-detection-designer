@@ -99,6 +99,10 @@ async def test_set_proxy_calibration_service_single_and_bulk() -> None:
     hass.http = None
 
     assert await async_setup(hass, {}) is True
+    from tests.golden.floorplan_snapshot import load_golden_floorplan
+
+    store = await async_get_store(hass)
+    await store.async_save_floorplan(load_golden_floorplan())
     handler = registered[(DOMAIN, "set_proxy_calibration")]
 
     # Bulk update
@@ -106,41 +110,40 @@ async def test_set_proxy_calibration_service_single_and_bulk() -> None:
         SimpleNamespace(
             data={
                 "proxies": {
-                    "upstairs_bt_proxy": {
+                    "office_ble_proxy": {
                         "rssi_offset": 2.0,
                         "ref_power": -80.0,
                         "attenuation": 2.5,
                     },
-                    "family_room_speaker": {"rssi_offset": -6.0, "enabled": False},
+                    "family_room_ble_proxy": {"rssi_offset": -6.0, "enabled": False},
                     "missing_proxy": {"rssi_offset": 1.0},
                 }
             }
         )
     )
-    assert set(res["updated"]) == {"upstairs_bt_proxy", "family_room_speaker"}
+    assert set(res["updated"]) == {"office_ble_proxy", "family_room_ble_proxy"}
     assert res["not_found"] == ["missing_proxy"]
 
-    store = await async_get_store(hass)
     by_id = {p["id"]: p for p in store.get_floorplan()["ble_proxies"]}
-    assert by_id["upstairs_bt_proxy"]["rssi_offset"] == 2.0
-    assert by_id["upstairs_bt_proxy"]["ref_power"] == -80.0
-    assert by_id["upstairs_bt_proxy"]["attenuation"] == 2.5
-    assert by_id["family_room_speaker"]["rssi_offset"] == -6.0
-    assert by_id["family_room_speaker"]["enabled"] is False
+    assert by_id["office_ble_proxy"]["rssi_offset"] == 2.0
+    assert by_id["office_ble_proxy"]["ref_power"] == -80.0
+    assert by_id["office_ble_proxy"]["attenuation"] == 2.5
+    assert by_id["family_room_ble_proxy"]["rssi_offset"] == -6.0
+    assert by_id["family_room_ble_proxy"]["enabled"] is False
 
     # Single update clearing ref_power back to default
     res2 = await handler(
         SimpleNamespace(
             data={
-                "proxy_id": "upstairs_bt_proxy",
+                "proxy_id": "office_ble_proxy",
                 "rssi_offset": 3.0,
                 "ref_power": "",
                 "enabled": True,
             }
         )
     )
-    assert res2["updated"] == ["upstairs_bt_proxy"]
+    assert res2["updated"] == ["office_ble_proxy"]
     by_id2 = {p["id"]: p for p in store.get_floorplan()["ble_proxies"]}
-    assert by_id2["upstairs_bt_proxy"]["rssi_offset"] == 3.0
-    assert "ref_power" not in by_id2["upstairs_bt_proxy"]
-    assert by_id2["upstairs_bt_proxy"]["enabled"] is True
+    assert by_id2["office_ble_proxy"]["rssi_offset"] == 3.0
+    assert "ref_power" not in by_id2["office_ble_proxy"]
+    assert by_id2["office_ble_proxy"]["enabled"] is True

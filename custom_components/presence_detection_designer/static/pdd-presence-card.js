@@ -223,7 +223,7 @@
       return {
         type: `custom:${CARD_TAG}`,
         title: "Home Presence",
-        person_name: "Steve",
+        person_name: "Resident",
         min_probability: 10,
       };
     }
@@ -231,12 +231,12 @@
     setConfig(config) {
       this._config = {
         title: "Home Presence",
-        person_name: "Steve",
-        ble_area: "sensor.steve_s_s25_ble_area",
-        ble_floor: "sensor.steve_s_s25_ble_floor",
-        ble_distance: "sensor.steve_s_s25_ble_distance",
-        ble_scanner: "sensor.steve_s_s25_ble_nearest_scanner",
-        ble_rssi: "sensor.steve_s_s25_ble_nearest_rssi",
+        person_name: "Resident",
+        ble_area: "sensor.resident_a_phone_ble_area",
+        ble_floor: "sensor.resident_a_phone_ble_floor",
+        ble_distance: "sensor.resident_a_phone_ble_distance",
+        ble_scanner: "sensor.resident_a_phone_ble_nearest_scanner",
+        ble_rssi: "sensor.resident_a_phone_ble_nearest_rssi",
         occupant_count: "sensor.house_occupant_count",
         active_proxies: "sensor.bermuda_global_active_proxy_count",
         total_proxies: "sensor.bermuda_global_total_proxy_count",

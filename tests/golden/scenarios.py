@@ -339,7 +339,7 @@ def build_all_golden_scenarios() -> list[GoldenScenario]:
         GoldenScenario(
             name="multi_occupant_resident_a_and_resident_b_split_rooms",
             description=(
-                "Resident A works in Office (with S25+ BLE) while Resident B (no BLE) watches TV in Family Room. "
+                "Resident A works in Office (with phone BLE) while Resident B (no BLE) watches TV in Family Room. "
                 "Resident A's BLE in Office must NOT clear Resident B's Family Room occupancy."
             ),
             duration_sec=360,

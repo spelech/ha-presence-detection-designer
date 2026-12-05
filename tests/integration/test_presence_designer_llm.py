@@ -78,7 +78,7 @@ async def test_acquire_snapshot_direct_url():
 
     verifier = LLMVerifier(session=mock_session)
     data = await verifier.async_acquire_snapshot(
-        direct_url="http://10.0.0.10:8301/api/living_room/latest.jpg"
+        direct_url="http://localhost:8301/api/living_room/latest.jpg"
     )
     assert data == b"jpeg_bytes_here"
 

@@ -31,9 +31,7 @@ from custom_components.presence_detection_designer.spatial.ble_kalman_tracker im
 from custom_components.presence_detection_designer.spatial.ble_scanner_hub import (
     NativeBLEScannerHub,
 )
-from custom_components.presence_detection_designer.spatial.spatial_topology import (
-    get_default_floorplan,
-)
+from tests.golden.floorplan_snapshot import load_golden_floorplan
 
 pytestmark = [
     pytest.mark.requirement("BLE-01", category="BLE", req_type="PositiveFeature"),
@@ -82,7 +80,7 @@ def test_ble_calibration_distance_and_custom_quirk_adapter():
     register_scanner_adapter("test_quirk_profile", _custom_quirk)
     try:
         assert "test_quirk_profile" in list_scanner_adapters()
-        fp = get_default_floorplan()
+        fp = load_golden_floorplan()
         fp["ble_proxies"][0]["quirk_profile"] = "test_quirk_profile"
         fp["ble_proxies"][0]["scanner_source"] = "AA:BB:CC:DD:EE:01"
 
@@ -185,7 +183,7 @@ def test_native_ble_hub_auto_discovers_private_ble_and_feeds_ekf(monkeypatch):
     fake_bt = SimpleNamespace(async_current_scanners=lambda _hass: [scanner])
     monkeypatch.setitem(sys.modules, "homeassistant.components.bluetooth", fake_bt)
 
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     hub = NativeBLEScannerHub()
     mgr = HouseEKFManager()
 
@@ -327,7 +325,7 @@ def test_legacy_bermuda_ble_tracker_migrates_seamlessly_to_private_ble_device(mo
         )
     )
 
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     hub = NativeBLEScannerHub()
     mgr = HouseEKFManager()
 
@@ -392,7 +390,7 @@ def test_scanner_matches_proxy_via_device_registry_name_when_esphome_name_is_sta
         },
         discovered_device_timestamps={"11:22:33:44:55:66": 499.0},
     )
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     hub = NativeBLEScannerHub()
     hass = MagicMock()
     hass.config_entries.async_entries.return_value = []
@@ -405,5 +403,5 @@ def test_scanner_matches_proxy_via_device_registry_name_when_esphome_name_is_sta
         now_mono_override=500.0,
     )
     assert len(ranges_map["phone"]) == 1
-    assert ranges_map["phone"][0].proxy_id == "nfc_master_bedroom"
+    assert ranges_map["phone"][0].proxy_id == "master_bedroom_ble_proxy"
     assert ranges_map["phone"][0].floor == "upstairs"

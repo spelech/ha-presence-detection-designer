@@ -24,9 +24,7 @@ from custom_components.presence_detection_designer.spatial.ble_kalman_tracker im
 from custom_components.presence_detection_designer.spatial.resident_presence import (
     ResidentPresenceResolver,
 )
-from custom_components.presence_detection_designer.spatial.spatial_topology import (
-    get_default_floorplan,
-)
+from tests.golden.floorplan_snapshot import load_golden_floorplan
 
 
 @dataclass
@@ -65,17 +63,17 @@ def test_person_01_auto_discovery_skips_trackerless_accounts():
             _FakeState("person.guest", "unknown", {}),
             _FakeState("person.laura", "unknown", {}),
             _FakeState(
-                "person.steve",
+                "person.resident_a",
                 "home",
                 {
                     "friendly_name": "Steve",
                     "device_trackers": [
-                        "device_tracker.steve_s_phone",
+                        "device_tracker.resident_a_phone",
                         "device_tracker.private_ble_device_cde674",
                     ],
                 },
             ),
-            _FakeState("device_tracker.steve_s_phone", "home", {"source_type": "gps"}),
+            _FakeState("device_tracker.resident_a_phone", "home", {"source_type": "gps"}),
             _FakeState(
                 "device_tracker.private_ble_device_cde674",
                 "home",
@@ -86,8 +84,8 @@ def test_person_01_auto_discovery_skips_trackerless_accounts():
     resolver = ResidentPresenceResolver()
     ctx = resolver.evaluate(hass, {}, now_ts=1000.0)
 
-    assert list(ctx.residents.keys()) == ["person.steve"]
-    steve = ctx.residents["person.steve"]
+    assert list(ctx.residents.keys()) == ["person.resident_a"]
+    steve = ctx.residents["person.resident_a"]
     assert steve.status == "home"
     assert steve.ble_eligible is True
     assert steve.linked_ble_trackers == ("device_tracker.private_ble_device_cde674",)
@@ -98,22 +96,22 @@ def test_person_01_auto_discovery_skips_trackerless_accounts():
 
 @pytest.mark.requirement("PERSON-02", category="PERSON", req_type="FailClosedGuardrail")
 def test_person_02_named_zone_invalidates_ble_and_resets_ekf():
-    """PERSON-02: Named zone ('McMaster-Carr') sets ble_eligible=False and resets EKF track."""
-    fp = get_default_floorplan()
+    """PERSON-02: Named zone ('Work') sets ble_eligible=False and resets EKF track."""
+    fp = load_golden_floorplan()
     hass = _FakeHass(
         [
             _FakeState(
-                "person.steve",
-                "McMaster-Carr",
+                "person.resident_a",
+                "Work",
                 {
                     "friendly_name": "Steve",
                     "device_trackers": [
-                        "device_tracker.steve_s_phone",
+                        "device_tracker.resident_a_phone",
                         "device_tracker.private_ble_device_cde674",
                     ],
                 },
             ),
-            _FakeState("device_tracker.steve_s_phone", "McMaster-Carr", {"source_type": "gps"}),
+            _FakeState("device_tracker.resident_a_phone", "Work", {"source_type": "gps"}),
             _FakeState(
                 "device_tracker.private_ble_device_cde674",
                 "not_home",
@@ -126,8 +124,8 @@ def test_person_02_named_zone_invalidates_ble_and_resets_ekf():
     ctx = resolver.evaluate(hass, {}, now_ts=2000.0)
 
     assert ctx.all_residents_away is True
-    assert ctx.residents["person.steve"].status == "away_zone"
-    assert ctx.residents["person.steve"].zone == "McMaster-Carr"
+    assert ctx.residents["person.resident_a"].status == "away_zone"
+    assert ctx.residents["person.resident_a"].zone == "Work"
     eligible, _ = ctx.is_ble_tracker_eligible("device_tracker.private_ble_device_cde674")
     assert eligible is False
 
@@ -158,17 +156,17 @@ def test_person_02_car_in_for_service_never_overrides_home_resident():
     hass = _FakeHass(
         [
             _FakeState(
-                "person.steve",
+                "person.resident_a",
                 "home",
                 {
                     "friendly_name": "Steve",
                     "device_trackers": [
-                        "device_tracker.steve_s_phone",
+                        "device_tracker.resident_a_phone",
                         "device_tracker.private_ble_device_cde674",
                     ],
                 },
             ),
-            _FakeState("device_tracker.steve_s_phone", "home", {"source_type": "gps"}),
+            _FakeState("device_tracker.resident_a_phone", "home", {"source_type": "gps"}),
             _FakeState(
                 "device_tracker.current_location_es300h",
                 "Lexus Service",
@@ -178,7 +176,7 @@ def test_person_02_car_in_for_service_never_overrides_home_resident():
     )
     gs = {
         "resident_profiles": {
-            "person.steve": {
+            "person.resident_a": {
                 "secondary_trackers": ["device_tracker.current_location_es300h"],
             }
         }
@@ -186,7 +184,7 @@ def test_person_02_car_in_for_service_never_overrides_home_resident():
     resolver = ResidentPresenceResolver()
     ctx = resolver.evaluate(hass, gs, now_ts=1000.0)
 
-    steve = ctx.residents["person.steve"]
+    steve = ctx.residents["person.resident_a"]
     assert steve.status == "home"
     assert steve.ble_eligible is True
     assert ctx.any_resident_home is True
@@ -198,27 +196,27 @@ def test_person_02_secondary_car_corroborates_when_phone_unknown():
     hass = _FakeHass(
         [
             _FakeState(
-                "person.steve",
+                "person.resident_a",
                 "unknown",
                 {
                     "friendly_name": "Steve",
                     "device_trackers": [
-                        "device_tracker.steve_s_phone",
+                        "device_tracker.resident_a_phone",
                         "device_tracker.private_ble_device_cde674",
                     ],
                 },
             ),
-            _FakeState("device_tracker.steve_s_phone", "unknown", {"source_type": "gps"}),
+            _FakeState("device_tracker.resident_a_phone", "unknown", {"source_type": "gps"}),
             _FakeState(
                 "device_tracker.current_location_es300h",
-                "McMaster-Carr",
+                "Work",
                 {"source_type": "gps"},
             ),
         ]
     )
     gs = {
         "resident_profiles": {
-            "person.steve": {
+            "person.resident_a": {
                 "secondary_trackers": ["device_tracker.current_location_es300h"],
             }
         }
@@ -226,9 +224,9 @@ def test_person_02_secondary_car_corroborates_when_phone_unknown():
     resolver = ResidentPresenceResolver()
     ctx = resolver.evaluate(hass, gs, now_ts=1000.0)
 
-    steve = ctx.residents["person.steve"]
+    steve = ctx.residents["person.resident_a"]
     assert steve.status == "away_corroborated"
-    assert steve.zone == "McMaster-Carr"
+    assert steve.zone == "Work"
     assert steve.ble_eligible is False
 
 
@@ -238,9 +236,9 @@ def test_person_03_auto_guest_mode_babysitter_vs_brief_blip():
     hass = _FakeHass(
         [
             _FakeState(
-                "person.steve",
-                "McMaster-Carr",
-                {"device_trackers": ["device_tracker.steve_s_phone"]},
+                "person.resident_a",
+                "Work",
+                {"device_trackers": ["device_tracker.resident_a_phone"]},
             ),
         ]
     )
@@ -336,7 +334,7 @@ def test_guard_01_ekf_grows_sigma_and_resets_when_ble_unseen():
 
 def test_guard_01_hmm_ignores_zero_proxy_ekf_and_bounds_ekf_hold():
     """GUARD-01: extract_ekf_room_probs ignores active_proxy_count=0; ekf_stationary_hold expires."""
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     topo = HouseTopologyModel(fp)
 
     # 0-proxy frozen track must be treated as uninitialized
@@ -386,8 +384,8 @@ def test_guard_01_hmm_ignores_zero_proxy_ekf_and_bounds_ekf_hold():
 
 
 def test_regression_2026_12_03_master_bedroom_does_not_latch_while_at_work():
-    """Regression: Steve at McMaster-Carr + 15s master bed camera blip clears cleanly to vacant."""
-    fp = get_default_floorplan()
+    """Regression: Resident A at Work + 15s master bed camera blip clears cleanly to vacant."""
+    fp = load_golden_floorplan()
     topo = HouseTopologyModel(fp)
     engine = HouseHMMEngine(topology=topo)
     mgr = HouseEKFManager()
@@ -397,7 +395,7 @@ def test_regression_2026_12_03_master_bedroom_does_not_latch_while_at_work():
     tr = mgr.get_tracker("device_tracker.private_ble_device_cde674")
     tr._init_from_xy(300.0, 200.0, "upstairs", sigma_ft=1.9, now_ts=1000.0)
 
-    # Steve is now at McMaster-Carr; master bed camera fires a 15s false positive
+    # Resident A is now at Work; master bed camera fires a 15s false positive
     bed_on = True
     t = 1100.0
     for sec in range(200):
@@ -406,16 +404,16 @@ def test_regression_2026_12_03_master_bedroom_does_not_latch_while_at_work():
         hass = _FakeHass(
             [
                 _FakeState(
-                    "person.steve",
-                    "McMaster-Carr",
+                    "person.resident_a",
+                    "Work",
                     {
                         "device_trackers": [
-                            "device_tracker.steve_s_phone",
+                            "device_tracker.resident_a_phone",
                             "device_tracker.private_ble_device_cde674",
                         ]
                     },
                 ),
-                _FakeState("device_tracker.steve_s_phone", "McMaster-Carr", {"source_type": "gps"}),
+                _FakeState("device_tracker.resident_a_phone", "Work", {"source_type": "gps"}),
                 _FakeState(
                     "device_tracker.private_ble_device_cde674",
                     "not_home",
@@ -466,9 +464,9 @@ def test_review_fixes_readonly_poll_multi_room_and_resident_return():
     away_hass = _FakeHass(
         [
             _FakeState(
-                "person.steve",
-                "McMaster-Carr",
-                {"device_trackers": ["device_tracker.steve_s_phone"]},
+                "person.resident_a",
+                "Work",
+                {"device_trackers": ["device_tracker.resident_a_phone"]},
             ),
         ]
     )
@@ -506,9 +504,9 @@ def test_review_fixes_readonly_poll_multi_room_and_resident_return():
     home_hass = _FakeHass(
         [
             _FakeState(
-                "person.steve",
+                "person.resident_a",
                 "home",
-                {"device_trackers": ["device_tracker.steve_s_phone"]},
+                {"device_trackers": ["device_tracker.resident_a_phone"]},
             ),
         ]
     )
@@ -609,9 +607,9 @@ def test_review_fix_perimeter_reconciliation_exits_auto_guest_on_resident_return
     away_hass.states = _FakeStates(
         [
             _FakeState(
-                "person.steve",
-                "McMaster-Carr",
-                {"device_trackers": ["device_tracker.steve_s_phone"]},
+                "person.resident_a",
+                "Work",
+                {"device_trackers": ["device_tracker.resident_a_phone"]},
             )
         ]
     )
@@ -630,9 +628,9 @@ def test_review_fix_perimeter_reconciliation_exits_auto_guest_on_resident_return
     away_hass.states = _FakeStates(
         [
             _FakeState(
-                "person.steve",
+                "person.resident_a",
                 "home",
-                {"device_trackers": ["device_tracker.steve_s_phone"]},
+                {"device_trackers": ["device_tracker.resident_a_phone"]},
             )
         ]
     )

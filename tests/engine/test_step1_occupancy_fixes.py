@@ -26,12 +26,10 @@ from custom_components.presence_detection_designer.engine.coordinator import Roo
 from custom_components.presence_detection_designer.engine.evidence_snapshot import (
     RoomEvidenceSnapshot,
 )
-from custom_components.presence_detection_designer.spatial.floorplan_presets import (
-    get_default_floorplan,
-)
 from custom_components.presence_detection_designer.spatial.house_perimeter import (
     HousePerimeterTracker,
 )
+from tests.golden.floorplan_snapshot import load_golden_floorplan
 
 
 def test_is_state_stale_ignores_mqtt_timestamps_and_only_flags_restored() -> None:
@@ -57,7 +55,7 @@ async def test_excluded_floorplan_sensors_never_occupy_vacant_room(mock_hass) ->
         "guest_mode_enabled": False,
         "ble_decider_enabled": False,
     }
-    store.get_floorplan = MagicMock(return_value=get_default_floorplan())
+    store.get_floorplan = MagicMock(return_value=load_golden_floorplan())
     mock_hass.data[DOMAIN] = {DATA_STORE: store}
 
     active_floorplan_sensors = {
@@ -265,7 +263,7 @@ def test_garage_does_not_latch_on_uncovered_subregion_after_sensors_clear(mock_h
         evaluate_spatial_frame,
     )
 
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     # T1: Person is in Garage
     states_t1 = {
         "binary_sensor.garage_parking_person_occupancy": "on",
@@ -351,7 +349,7 @@ def test_master_bathroom_blind_pocket_releases_on_credible_transition_and_no_sel
         evaluate_spatial_frame,
     )
 
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     # 1. Parent room activity alone (without Master Bathroom entry) does NOT start a Master Bathroom blind pocket
     states_bedroom_only = {
         "binary_sensor.master_bedroom_person_occupancy": "on",
@@ -416,7 +414,7 @@ def test_taxicab_distance_and_walking_speed_credibility(mock_hass) -> None:
         evaluate_walking_speed_credibility,
     )
 
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     same_floor = compute_taxicab_distance("Kitchen", "Living Room", floorplan=fp)
     assert same_floor["floor_changes"] == 0
     assert 10.0 <= float(same_floor["distance_ft"]) <= 35.0

@@ -189,8 +189,8 @@ card._floorplan = {{
 card._selectedFloor = "main";
 card.setConfig({{
   person_name: "Steve",
-  ble_area: "sensor.steve_s_s25_ble_area",
-  ble_distance: "sensor.steve_s_s25_ble_distance",
+  ble_area: "sensor.resident_a_phone_ble_area",
+  ble_distance: "sensor.resident_a_phone_ble_distance",
 }});
 card.hass = {{
   states: {{

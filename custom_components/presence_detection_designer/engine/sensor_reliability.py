@@ -8,69 +8,14 @@ from typing import Any
 
 from ..spatial.floorplan_presets import DEVICE_MODEL_PRESETS, merge_device_presets
 
-# Verified Ecobee motion entities across HomeKit Controller (300s reset cooldown)
-ECOBEE_MOTION_ENTITIES: frozenset[str] = frozenset(
-    {
-        "binary_sensor.thermostat_motion",
-        "binary_sensor.office_motion",
-        "binary_sensor.master_bedroom_motion",
-        "binary_sensor.nursery_motion",
-        "binary_sensor.guest_room_motion",
-        "binary_sensor.family_room_ecobee_motion",
-        "binary_sensor.basement_ecobee_motion",
-        "binary_sensor.storage_room_ecobee_motion",
-        "binary_sensor.hallway_bathroom_motion",
-    }
-)
-
-# Verified Ecobee occupancy tail entities (~1800s reset cooldown)
-ECOBEE_OCCUPANCY_ENTITIES: frozenset[str] = frozenset(
-    {
-        "binary_sensor.thermostat_occupancy",
-        "binary_sensor.office_occupancy",
-        "binary_sensor.master_bedroom_occupancy",
-        "binary_sensor.nursery_occupancy",
-        "binary_sensor.guest_room_occupancy",
-        "binary_sensor.family_room_ecobee_occupancy",
-        "binary_sensor.basement_ecobee_occupancy",
-        "binary_sensor.storage_room_ecobee_occupancy",
-        "binary_sensor.hallway_bathroom_occupancy",
-    }
-)
-
+# Optional entity-ID override sets (kept empty by default; classification uses presets and naming patterns)
+ECOBEE_MOTION_ENTITIES: frozenset[str] = frozenset()
+ECOBEE_OCCUPANCY_ENTITIES: frozenset[str] = frozenset()
 ECOBEE_ENTITIES: frozenset[str] = ECOBEE_MOTION_ENTITIES | ECOBEE_OCCUPANCY_ENTITIES
-
-# Battery-powered camera PIRs with slow wake / missed detection characteristics
-BATTERY_CAMERA_PIR_ENTITIES: frozenset[str] = frozenset(
-    {
-        "binary_sensor.family_room_ring_motion",
-    }
-)
-
-# Currently placed Wyze Sense V1 PIRs (3 placed: 2 basement stairs, 1 upstairs bottom)
-WYZE_PLACED_PIR_ENTITIES: frozenset[str] = frozenset(
-    {
-        "binary_sensor.basement_stairs_top_motion",
-        "binary_sensor.basement_stairs_bottom_motion",
-        "binary_sensor.upstairs_stairs_bottom_motion",
-    }
-)
-
-# Ring Keypads (Main Floor, Master Bedroom, Garage)
-RING_KEYPAD_PIR_ENTITIES: frozenset[str] = frozenset(
-    {
-        "binary_sensor.keypad_motion",
-        "binary_sensor.upper_level_keypad_motion",
-        "binary_sensor.garage_keypad_motion",
-    }
-)
-
-# Power/workload monitors tied to machines rather than humans
-POWER_MONITOR_ENTITIES: frozenset[str] = frozenset(
-    {
-        "sensor.office_ups_used_watts_filtered",
-    }
-)
+BATTERY_CAMERA_PIR_ENTITIES: frozenset[str] = frozenset()
+WYZE_PLACED_PIR_ENTITIES: frozenset[str] = frozenset()
+RING_KEYPAD_PIR_ENTITIES: frozenset[str] = frozenset()
+POWER_MONITOR_ENTITIES: frozenset[str] = frozenset()
 
 NON_HUMAN_EXCLUSIVE_CATEGORIES: frozenset[str] = frozenset(
     {
@@ -332,7 +277,8 @@ def classify_sensor_reliability(
         )
 
     if eid in ECOBEE_OCCUPANCY_ENTITIES or (
-        preset_id in ("ecobee_smart_sensor", "ecobee_thermostat_pir") and low.endswith("_occupancy")
+        ("ecobee" in low or preset_id in ("ecobee_smart_sensor", "ecobee_thermostat_pir"))
+        and low.endswith("_occupancy")
     ):
         cd = float(
             cooldown_sec
@@ -371,7 +317,12 @@ def classify_sensor_reliability(
             is_human_exclusive=True,
         )
 
-    if eid in BATTERY_CAMERA_PIR_ENTITIES or preset_id == "ring_stick_up_cam_gen3":
+    if (
+        eid in BATTERY_CAMERA_PIR_ENTITIES
+        or preset_id == "ring_stick_up_cam_gen3"
+        or ("ring" in low and "cam" in low)
+        or (is_batt and "camera" in low)
+    ):
         cd = float(cooldown_sec if cooldown_sec is not None else 180.0)
         return SensorReliabilityProfile(
             entity_id=eid,

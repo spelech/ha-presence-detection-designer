@@ -26,7 +26,7 @@
       ],
       "sustaining_conditions": [
         {
-          "entity_id": "sensor.office_ups_used_watts_filtered",
+          "entity_id": "sensor.office_desk_power_watts",
           "operator": "greater_than",
           "state": "140",
           "label": "Workstation Load"
@@ -40,7 +40,7 @@
           "preset": "strong"
         },
         {
-          "entity_id": "sensor.office_ups_used_watts_filtered",
+          "entity_id": "sensor.office_desk_power_watts",
           "operator": "greater_than",
           "state": "140",
           "preset": "supporting"
@@ -128,7 +128,7 @@
   "initial_states": {
     "sensor.resident_a_phone_ble_area": "Away",
     "binary_sensor.office_motion_occupancy": "off",
-    "sensor.office_ups_used_watts_filtered": "220",
+    "sensor.office_desk_power_watts": "220",
     "binary_sensor.family_room_motion_occupancy": "off",
     "media_player.family_room_tv": "playing",
     "light.family_room_lamps": "on",

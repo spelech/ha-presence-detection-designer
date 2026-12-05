@@ -19,9 +19,7 @@ from custom_components.presence_detection_designer.spatial.ble_kalman_tracker im
 from custom_components.presence_detection_designer.spatial.ble_scanner_hub import (
     NativeBLEScannerHub,
 )
-from custom_components.presence_detection_designer.spatial.spatial_topology import (
-    get_default_floorplan,
-)
+from tests.golden.floorplan_snapshot import load_golden_floorplan
 
 pytestmark = pytest.mark.requirement("BLE-03", category="BLE", req_type="PositiveFeature")
 
@@ -91,7 +89,7 @@ def test_rf_fingerprint_median_rejects_single_spike_and_expires_stale_pairs():
 
 def test_native_ble_hub_learns_proxy_pairs_and_fuses_fingerprint_into_ekf():
     """NativeBLEScannerHub learns mutual proxy RSSI in one pass and fuses fix into EKF."""
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     hub = NativeBLEScannerHub()
     mgr = HouseEKFManager()
 
@@ -146,7 +144,7 @@ def test_native_ble_hub_learns_proxy_pairs_and_fuses_fingerprint_into_ekf():
     fix = hub.get_fingerprint_fix("phone")
     assert fix is not None
     assert fix.floor == "main"
-    assert fix.matched_proxies[0] == "nfc_livingroom"
+    assert fix.matched_proxies[0] == "living_room_ble_proxy"
 
     # Fuse into HouseEKFManager end-to-end
     est = mgr.update_from_observations(

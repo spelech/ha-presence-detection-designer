@@ -38,9 +38,7 @@ from .sensor_reliability import (
 TRANSIT_ROOMS: frozenset[str] = frozenset(
     {"Front Entry", "Upstairs Hallway & Stairs", "Laundry Room"}
 )
-SLEEP_ROOMS: frozenset[str] = frozenset(
-    {"Master Bedroom", "Margot's Room", "Kids Room", "Guest Room"}
-)
+SLEEP_ROOMS: frozenset[str] = frozenset({"Master Bedroom", "Bedroom", "Kids Room", "Guest Room"})
 BATH_ROOMS: frozenset[str] = frozenset({"Master Bathroom", "Hallway Bathroom"})
 EXTERIOR_ENTRY_ROOMS: frozenset[str] = frozenset({"Garage", "Front Entry", "Kitchen"})
 
@@ -432,19 +430,28 @@ class HouseTopologyModel:
                     if eid not in self.room_door_contacts[host]:
                         self.room_door_contacts[host].append(eid)
                 continue
-            if eid in ECOBEE_MOTION_ENTITIES:
-                if host in self.room_ecobee_motion and eid not in self.room_ecobee_motion[host]:
-                    self.room_ecobee_motion[host].append(eid)
-                    occ_eid = eid.replace("_motion", "_occupancy")
-                    if occ_eid in ECOBEE_OCCUPANCY_ENTITIES:
-                        self.room_ecobee_occupancy[host].append(occ_eid)
-                continue
             preset = str(sen.get("model_preset") or "")
             prof = classify_sensor_reliability(
                 eid,
                 model_preset=preset or None,
                 floorplan=floorplan,
             )
+            if eid in ECOBEE_MOTION_ENTITIES or prof.category == "ecobee_motion":
+                if host in self.room_ecobee_motion and eid not in self.room_ecobee_motion[host]:
+                    self.room_ecobee_motion[host].append(eid)
+                    occ_eid = eid.replace("_motion", "_occupancy")
+                    if occ_eid != eid and (
+                        occ_eid in ECOBEE_OCCUPANCY_ENTITIES or "ecobee" in occ_eid.lower()
+                    ):
+                        self.room_ecobee_occupancy[host].append(occ_eid)
+                continue
+            if eid in ECOBEE_OCCUPANCY_ENTITIES or prof.category == "ecobee_occupancy":
+                if (
+                    host in self.room_ecobee_occupancy
+                    and eid not in self.room_ecobee_occupancy[host]
+                ):
+                    self.room_ecobee_occupancy[host].append(eid)
+                continue
             pspec = PIRBinding(
                 entity_id=eid,
                 host_room=host,
@@ -507,9 +514,14 @@ class HouseTopologyModel:
                 if not isinstance(obs, dict):
                     continue
                 oeid = str(obs.get("entity_id", ""))
-                if oeid in ECOBEE_MOTION_ENTITIES and oeid not in self.room_ecobee_motion[r]:
+                oprof = classify_sensor_reliability(oeid, floorplan=floorplan)
+                if (
+                    oeid in ECOBEE_MOTION_ENTITIES or oprof.category == "ecobee_motion"
+                ) and oeid not in self.room_ecobee_motion[r]:
                     self.room_ecobee_motion[r].append(oeid)
-                if oeid in ECOBEE_OCCUPANCY_ENTITIES and oeid not in self.room_ecobee_occupancy[r]:
+                if (
+                    oeid in ECOBEE_OCCUPANCY_ENTITIES or oprof.category == "ecobee_occupancy"
+                ) and oeid not in self.room_ecobee_occupancy[r]:
                     self.room_ecobee_occupancy[r].append(oeid)
 
         self.room_sustaining: dict[str, tuple[dict[str, Any], ...]] = {

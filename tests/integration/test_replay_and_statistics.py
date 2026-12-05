@@ -154,7 +154,10 @@ def test_simulate_config_and_replay_comparison_eliminates_false_positives():
 @pytest.mark.anyio
 async def test_statistics_and_replay_views_and_timeline_buffer(mock_hass):
     """Test PDDStatisticsView, PDDReplayView, and PDDStore rolling timeline recording."""
+    from tests.golden.floorplan_snapshot import load_golden_floorplan
+
     store = await async_get_store(mock_hass)
+    await store.async_save_floorplan(load_golden_floorplan())
 
     st_bed = MagicMock()
     st_bed.entity_id = "binary_sensor.master_bed_person"

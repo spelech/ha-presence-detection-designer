@@ -151,7 +151,7 @@ export function renderSettingsModal(panel) {
             <div class="setting-label" style="margin-bottom:4px;">API Endpoint URL</div>
             <input type="text" class="input" id="gl-api-url" value="${panel._escape(
               panel._globalDraft?.llm_api_url || ""
-            )}" placeholder="http://10.0.0.10:8448/v1/chat/completions" />
+            )}" placeholder="http://localhost:8448/v1/chat/completions" />
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
             <div>

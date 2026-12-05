@@ -131,17 +131,17 @@ def _build_env():
     hass.states = _FakeStates(
         [
             _FakeState(
-                "person.steve",
-                "McMaster-Carr",
+                "person.resident_a",
+                "Work",
                 {
                     "friendly_name": "Steve",
                     "device_trackers": [
-                        "device_tracker.steve_s_phone",
+                        "device_tracker.resident_a_phone",
                         "device_tracker.private_ble_device_cde674",
                     ],
                 },
             ),
-            _FakeState("device_tracker.steve_s_phone", "McMaster-Carr", {"source_type": "gps"}),
+            _FakeState("device_tracker.resident_a_phone", "Work", {"source_type": "gps"}),
             _FakeState(
                 "device_tracker.private_ble_device_cde674",
                 "not_home",

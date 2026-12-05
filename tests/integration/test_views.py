@@ -526,7 +526,7 @@ async def test_serialize_room_coordinator_includes_pir_gate_and_sensor_weights(m
                     "state": "on",
                 },
                 {
-                    "entity_id": "sensor.office_ups_used_watts_filtered",
+                    "entity_id": "sensor.office_desk_power_watts",
                     "label": "Office UPS",
                     "preset": "supporting",
                     "operator": "greater_than",
@@ -549,7 +549,7 @@ async def test_serialize_room_coordinator_includes_pir_gate_and_sensor_weights(m
     weights = {w["entity_id"]: w for w in payload["sensor_weights"]}
     assert weights["binary_sensor.bedroom_pir_motion"]["human_exclusive"] is True
     assert weights["binary_sensor.bedroom_pir_motion"]["requires_pir_validation"] is True
-    assert weights["sensor.office_ups_used_watts_filtered"]["human_exclusive"] is False
+    assert weights["sensor.office_desk_power_watts"]["human_exclusive"] is False
 
 
 @pytest.mark.requirement("UI-02", category="UI", req_type="PositiveFeature")
@@ -905,8 +905,24 @@ assert.strictEqual(lRoom.y, origRoomY, "Room Y must stay unchanged in devices mo
 assert.strictEqual(panel._fpUndoStack.length, 0, "No undo pushed when room is protected");
 
 // 2. Micro-movement (< 4px dead-zone) on PIR origin must NOT mutate coordinates or push undo.
+if (!panel._floorplan.sensors.some((s) => s.sensor_type !== "door_contact")) {
+  panel._floorplan.sensors.push({
+    id: "binary_sensor.living_room_pir",
+    entity_id: "binary_sensor.living_room_pir",
+    name: "Living Room PIR",
+    floor: "main",
+    host_room: "Living Room",
+    sensor_type: "pir_motion",
+    model_preset: "sonoff_snzb_03pr2",
+    x: 220,
+    y: 180,
+    heading_deg: 0,
+    fov_deg: 110,
+    range_px: 180,
+  });
+}
 const pir = panel._floorplan.sensors.find((s) => s.sensor_type !== "door_contact");
-assert(pir, "Default floorplan should contain a PIR sensor");
+assert(pir, "Floorplan should contain a PIR sensor");
 const origPirX = pir.x;
 const origPirY = pir.y;
 const origPirRange = pir.range_px || 180;

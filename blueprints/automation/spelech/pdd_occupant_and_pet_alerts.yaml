@@ -8,7 +8,7 @@ blueprint:
     tracked humans (e.g., Resident A), or pets (e.g., Riley entering a restricted zone or
     waiting by an exterior door).
   domain: automation
-  author: Resident An T. Pelech
+  author: Steven T. Pelech
   input:
     presence_sensor:
       name: PDD Room Presence Binary Sensor

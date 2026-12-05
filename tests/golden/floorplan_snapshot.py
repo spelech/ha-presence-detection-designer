@@ -43,7 +43,7 @@ HOUSE_ROOM_CONFIGS: list[dict[str, Any]] = [
         "sustaining_conditions": [
             {"entity_id": "media_player.family_room_tv", "operator": "equals", "state": "playing"},
             {
-                "entity_id": "media_player.av_family_room_soundbar_q700b",
+                "entity_id": "media_player.family_room_soundbar",
                 "operator": "equals",
                 "state": "playing",
             },
@@ -90,7 +90,7 @@ HOUSE_ROOM_CONFIGS: list[dict[str, Any]] = [
                 "prob_given_false": 0.459,
             },
             {
-                "entity_id": "binary_sensor.family_room_ring_motion",
+                "entity_id": "binary_sensor.family_room_battery_cam_motion",
                 "prob_given_true": 0.612,
                 "prob_given_false": 0.293,
             },
