@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.2](https://github.com/spelech/ha-presence-detection-designer/compare/v0.8.1...v0.8.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* **hmm,mcp:** invalidate HMM topology cache on room config & floorplan edits and fix `pdd_explain_room` ([#54](https://github.com/spelech/ha-presence-detection-designer/issues/54))
+* **privacy:** replace personal floorplan defaults & hardcoded entities with generic starter floorplan and synthetic test fixtures ([#55](https://github.com/spelech/ha-presence-detection-designer/issues/55))
+
 ## [0.8.1](https://github.com/spelech/ha-presence-detection-designer/compare/v0.8.0...v0.8.1) (2026-12-05)
 
 
