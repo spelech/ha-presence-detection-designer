@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -359,3 +359,42 @@ async def test_mcp_04_controls_and_usage_telemetry():
     )
     assert reset_snap["total_calls"] == 0
     assert reset_snap["tools"] == []
+
+
+@pytest.mark.requirement("MCP-04", category="MCP", req_type="PositiveFeature")
+@pytest.mark.asyncio
+async def test_mcp_04_configure_room_persists_and_applies():
+    """MCP-04: pdd_configure_room persists merged config and hot-applies it in place."""
+    hass, store, coord = _build_env()
+    store.async_save_room = AsyncMock()
+    store.get_revisions = MagicMock(return_value=[])
+    coord.async_apply_config_in_place = AsyncMock()
+
+    with (
+        patch(
+            "custom_components.presence_detection_designer.api.view_serializers.async_get_store",
+            AsyncMock(return_value=store),
+        ),
+        patch(
+            "custom_components.presence_detection_designer.api.view_serializers.serialize_room_coordinator",
+            return_value={"entry_id": "entry_mb"},
+        ),
+    ):
+        res = await async_dispatch_mcp_tool(
+            hass,
+            store,
+            "pdd_configure_room",
+            {"room_name": "Master Bedroom", "config": {"inactivity_timeout": 420}},
+        )
+
+    assert res["status"] == "ok"
+    assert res["room_name"] == "Master Bedroom"
+    assert res["updated_keys"] == ["inactivity_timeout"]
+    store.async_save_room.assert_awaited_once()
+    save_kwargs = store.async_save_room.await_args.kwargs
+    assert save_kwargs["entry_id"] == "entry_mb"
+    assert save_kwargs["config"]["inactivity_timeout"] == 420
+    assert save_kwargs["note"] == "Updated via MCP pdd_configure_room"
+    coord.async_apply_config_in_place.assert_awaited_once()
+    applied_cfg = coord.async_apply_config_in_place.await_args.args[0]
+    assert applied_cfg["inactivity_timeout"] == 420
