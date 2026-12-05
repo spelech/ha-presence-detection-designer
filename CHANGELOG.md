@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.1](https://github.com/spelech/ha-presence-detection-designer/compare/v0.8.0...v0.8.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **release:** attach HACS zip in release-please and sync MCP server version ([#49](https://github.com/spelech/ha-presence-detection-designer/issues/49)) ([ef64523](https://github.com/spelech/ha-presence-detection-designer/commit/ef64523cb27e9bd4a7850a7727f718f8ed757cc8))
+* **spatial,mcp:** strip keypad PIRs, preserve curated room configs, and fix configure_room ([#51](https://github.com/spelech/ha-presence-detection-designer/issues/51)) ([99f6d85](https://github.com/spelech/ha-presence-detection-designer/commit/99f6d856e02cacbf13bb9984449e4d5fea9b3141))
+
 ## [0.8.0](https://github.com/spelech/ha-presence-detection-designer/compare/v0.7.4...v0.8.0) (2026-12-04)
 
 
