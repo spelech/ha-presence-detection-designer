@@ -72,7 +72,7 @@ HOUSEHOLD_PEOPLE_PROFILES: dict[str, dict[str, Any]] = {
         "label": "Resident A",
         "type": "tracked_human",
         "ble_entities": PRIMARY_RESIDENT_BLE_ENTITIES,
-        "power_entities": ("sensor.office_ups_used_watts_filtered",),
+        "power_entities": (),
     },
     "resident_b": {
         "label": "Resident B",
@@ -214,10 +214,7 @@ ROOM_SHADE_ENTITIES: dict[str, tuple[str, ...]] = {
         "cover.family_room_left_shade",
         "cover.family_room_right_shade",
     ),
-    "Kids Room": (
-        "cover.resident_b_s_window_shade",
-        "cover.resident_b_s_window_shade_motor",
-    ),
+    "Kids Room": ("cover.kids_room_shades",),
     "Guest Room": (
         "cover.guest_room_shades",
         "cover.guest_room_shades_motor",
@@ -235,7 +232,7 @@ FRIGATE_PIXEL_MOTION_ENTITIES: frozenset[str] = frozenset(
     {
         "binary_sensor.living_room_motion",
         "binary_sensor.dining_room_motion",
-        "binary_sensor.family_room_motion_3",
+        "binary_sensor.family_room_motion",
         "binary_sensor.garage_motion",
         "binary_sensor.master_bedroom_motion_frigate",
         "binary_sensor.office_motion_frigate",
@@ -315,9 +312,10 @@ def _normalize_ble_area_to_room(raw_state: str | None) -> str | None:
         "master bathroom": "Master Bathroom",
         "office": "Office",
         "guest room": "Guest Room",
-        "resident_b's room": "Kids Room",
-        "resident_bs room": "Kids Room",
+        "kids room": "Kids Room",
         "nursery": "Kids Room",
+        "bedroom": "Bedroom",
+        "hallway": "Hallway",
         "living room": "Living Room",
         "dining room": "Dining Room",
         "kitchen": "Kitchen",

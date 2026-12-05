@@ -152,4 +152,4 @@ uv run pytest -q
 
 ## License
 
-Distributed under the [MIT License](LICENSE). Copyright &copy; 2026 Resident An T. Pelech.
+Distributed under the [MIT License](LICENSE). Copyright &copy; 2026 Steven T. Pelech.

@@ -59,6 +59,7 @@ def simulate_config_on_timelines(
     entity_timelines: dict[str, list[dict[str, Any]]],
     start_ts: float,
     end_ts: float,
+    floorplan: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run deterministic Bayesian + transitions simulation across historical entity timelines."""
     config = parse_yaml_or_dict_to_config(raw_config)
@@ -139,6 +140,7 @@ def simulate_config_on_timelines(
             from .spatial_inference import evaluate_spatial_frame
 
             prev_spatial_frame = evaluate_spatial_frame(
+                floorplan=floorplan,
                 state_getter=lambda eid: (
                     current_states[eid].state if eid in current_states else "off"
                 ),
@@ -362,10 +364,15 @@ def simulate_replay_comparison(
     entity_timelines: dict[str, list[dict[str, Any]]],
     start_ts: float,
     end_ts: float,
+    floorplan: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Compare Baseline room config vs. Candidate tuned config on identical historical sensor data."""
-    base_res = simulate_config_on_timelines(baseline_config, entity_timelines, start_ts, end_ts)
-    cand_res = simulate_config_on_timelines(candidate_config, entity_timelines, start_ts, end_ts)
+    base_res = simulate_config_on_timelines(
+        baseline_config, entity_timelines, start_ts, end_ts, floorplan=floorplan
+    )
+    cand_res = simulate_config_on_timelines(
+        candidate_config, entity_timelines, start_ts, end_ts, floorplan=floorplan
+    )
 
     window_sec = max(1.0, float(end_ts - start_ts))
     base_series = base_res["series"]

@@ -12,9 +12,6 @@ from custom_components.presence_detection_designer.engine.hmm_topology import (
     _L_PRIOR,
     HouseTopologyModel,
 )
-from custom_components.presence_detection_designer.spatial.floorplan_presets import (
-    get_default_floorplan,
-)
 from tests.golden.floorplan_snapshot import HOUSE_ROOM_CONFIGS, load_golden_floorplan
 from tests.harness.virtual_ha import VirtualHAHarness
 
@@ -44,16 +41,16 @@ def _step_seconds(
 @pytest.mark.requirement("HMM-01", category="HMM", req_type="FailClosedGuardrail")
 @pytest.mark.requirement("HMM-02", category="HMM", req_type="PositiveFeature")
 def test_hmm01_battery_camera_pir_excluded_from_fast_pirs_and_spillover() -> None:
-    """HMM-01: Battery camera PIRs (family_room_ring_motion) are supporting-only and never inflate spillover."""
-    fp = get_default_floorplan()
+    """HMM-01: Battery camera PIRs (family_room_battery_cam_motion) are supporting-only and never inflate spillover."""
+    fp = load_golden_floorplan()
     cfgs = {r["room_name"]: r for r in HOUSE_ROOM_CONFIGS}
     topo = HouseTopologyModel(fp, cfgs)
 
     fast_ids = {p.entity_id for p in topo.room_fast_pirs["Family Room"]}
     supp_ids = {p.entity_id for p in topo.room_supporting_pirs["Family Room"]}
 
-    assert "binary_sensor.family_room_ring_motion" not in fast_ids
-    assert "binary_sensor.family_room_ring_motion" in supp_ids
+    assert "binary_sensor.family_room_battery_cam_motion" not in fast_ids
+    assert "binary_sensor.family_room_battery_cam_motion" in supp_ids
     assert "binary_sensor.family_room_motion_occupancy" in fast_ids
     # Without the 94%-spillover Ring camera PIR, Family Room exposure is just 5%
     assert topo.room_spillover_exposure["Family Room"] < 0.10
@@ -61,7 +58,7 @@ def test_hmm01_battery_camera_pir_excluded_from_fast_pirs_and_spillover() -> Non
     engine = HouseHMMEngine(topology=topo)
     engine.occupied["Kitchen"] = True
     engine.log_odds["Kitchen"] = 3.0
-    states = {"binary_sensor.family_room_ring_motion": "on"}
+    states = {"binary_sensor.family_room_battery_cam_motion": "on"}
     _, snaps = _step_seconds(engine, states, 1000.0, 5)
     assert snaps["Family Room"].is_occupied is False
 
@@ -70,7 +67,7 @@ def test_hmm01_battery_camera_pir_excluded_from_fast_pirs_and_spillover() -> Non
 @pytest.mark.requirement("HMM-04", category="HMM", req_type="PositiveFeature")
 def test_hmm02_vacant_ekf_floor_and_fast_open_plan_pir_entry() -> None:
     """HMM-02: Vacant EKF negative drift floors at _L_PRIOR and open-plan primary PIR enters fast."""
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     cfgs = {r["room_name"]: r for r in HOUSE_ROOM_CONFIGS}
     topo = HouseTopologyModel(fp, cfgs)
     engine = HouseHMMEngine(topology=topo)
@@ -104,7 +101,7 @@ def test_hmm02_vacant_ekf_floor_and_fast_open_plan_pir_entry() -> None:
 @pytest.mark.requirement("HMM-06", category="HMM", req_type="FailClosedGuardrail")
 def test_hmm03_dead_end_blocks_hallway_walkby_and_allows_genuine_entry() -> None:
     """HMM-03: Dead-end Guest Room suppresses hallway walk-by bleed but allows genuine entry."""
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     cfgs = {r["room_name"]: r for r in HOUSE_ROOM_CONFIGS}
     topo = HouseTopologyModel(fp, cfgs)
     engine = HouseHMMEngine(topology=topo)
@@ -149,7 +146,7 @@ def test_hmm03_dead_end_blocks_hallway_walkby_and_allows_genuine_entry() -> None
 @pytest.mark.requirement("HMM-07", category="HMM", req_type="FailClosedGuardrail")
 def test_hmm04_automation_latched_light_cannot_sustain_occupancy() -> None:
     """HMM-04: Automation-turned-on lights in sustaining_conditions never hold HMM occupancy."""
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     cfgs = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
     cfgs["Guest Room"]["sustaining_conditions"] = [
         {"entity_id": "light.guest_room_nightstands", "operator": "equals", "state": "on"}
@@ -233,7 +230,7 @@ async def test_hmm05_tentative_entry_fast_self_correction_and_entity_attributes(
 @pytest.mark.requirement("HMM-10", category="HMM", req_type="PositiveFeature")
 def test_hmm06_tier2_edge_vision_corroboration_spillover_guard_and_vlm_escalation() -> None:
     """HMM-06: Tier-2 Tapo edge vision guards spillover, confirms tentative entries, and escalates VLM."""
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     # Attach Tapo person detection to Family Room (spills_into Kitchen/Front Entry)
     # and Storage Room (spills_into == [])
     for cam in fp.get("cameras") or []:

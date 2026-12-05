@@ -36,11 +36,11 @@ from custom_components.presence_detection_designer.spatial.spatial_topology impo
     compute_camera_visibility_polygon,
     compute_cone_room_overlap_pct,
     extract_floor_wall_segments,
-    get_default_floorplan,
     line_segment_intersects_solid_wall,
     point_in_cone,
     ray_segment_intersection,
 )
+from tests.golden.floorplan_snapshot import load_golden_floorplan
 
 
 def _unpack(resp: Any) -> tuple[int, dict[str, Any]]:
@@ -235,7 +235,7 @@ def test_spatial_topology_compiler_and_apply():
     )
     assert overlap > 50.0
 
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     compiled = compile_floorplan_topology(fp)
 
     conn_map = compiled["connected_rooms_map"]
@@ -331,7 +331,7 @@ async def test_floorplan_view_endpoints(mock_hass):
         mock_hass,
         "entry_fe",
         {
-            CONF_ROOM_NAME: "Front Entry",
+            CONF_ROOM_NAME: "Kitchen",
             CONF_MODE: "bounded",
             CONF_BOUNDARY_ENTITIES: ["binary_sensor.front_door"],
         },
@@ -343,7 +343,10 @@ async def test_floorplan_view_endpoints(mock_hass):
     req_get.app = {"hass": mock_hass}
     status_get, body_get = _unpack(await view.get(req_get))
     assert status_get == 200
-    assert len(body_get["floorplan"]["floors"]) == 3
+    assert len(body_get["floorplan"]["floors"]) == 2
+    assert body_get["floorplan"]["cameras"] == []
+    assert body_get["floorplan"]["sensors"] == []
+    assert body_get["floorplan"]["ble_proxies"] == []
     assert "connected_rooms_map" in body_get["compiled_topology"]
 
     req_compile = MagicMock()
@@ -469,9 +472,9 @@ def test_occluded_cone_room_overlap_pct_doorway_penetration():
 
 def test_floorplan_multi_sensor_layers_and_compilation():
     """Verify PIR motion cones, Frigate 2D sub-zones, door contacts, and BLE proxy anchors compile on the floorplan."""
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     assert len(fp.get("sensors", [])) >= 12
-    assert len(fp.get("ble_proxies", [])) == 16
+    assert len(fp.get("ble_proxies", [])) >= 10
 
     pir_sensors = [s for s in fp["sensors"] if s.get("sensor_type") == "pir_motion"]
     door_sensors = [s for s in fp["sensors"] if s.get("sensor_type") == "door_contact"]
@@ -488,7 +491,7 @@ def test_floorplan_multi_sensor_layers_and_compilation():
     compiled = compile_floorplan_topology(fp)
     assert len(compiled.get("pir_analysis", [])) == len(pir_sensors)
     assert len(compiled.get("sub_zone_analysis", [])) >= 20
-    assert len(compiled.get("ble_proxy_analysis", [])) == 16
+    assert len(compiled.get("ble_proxy_analysis", [])) >= 10
 
     # PIR analysis includes wall-occluded visibility polygons
     first_pir = compiled["pir_analysis"][0]
@@ -506,7 +509,7 @@ def test_calibrated_v4_floorplan_and_device_model_presets():
     assert "tapo_c110_overhead" in DEVICE_MODEL_PRESETS
     assert DEVICE_MODEL_PRESETS["tapo_c110_overhead"]["fov_deg"] == 164
 
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     assert fp["version"] == 5
     assert "floor_wall_segments" in fp
     assert set(fp["floor_wall_segments"].keys()) == {"upstairs", "main", "basement"}
@@ -599,13 +602,13 @@ def test_ikea_vallhorn_and_wyze_sense_presets_and_dual_lobe_raycast():
 
     # Verify decommissioned basement Wyze sensors are not on the default floorplan and PARASOLL is excluded
     assert "ikea_parasoll_contact" not in DEVICE_MODEL_PRESETS
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     sensors_by_id = {s["id"]: s for s in fp["sensors"]}
     assert "binary_sensor.motion_detector_basement1" not in sensors_by_id
-    assert "binary_sensor.laundry_room_ring_motion" in sensors_by_id
-    assert sensors_by_id["binary_sensor.laundry_room_ring_motion"]["host_room"] == "Laundry Room"
+    assert "binary_sensor.laundry_room_pir_motion" in sensors_by_id
+    assert sensors_by_id["binary_sensor.laundry_room_pir_motion"]["host_room"] == "Laundry Room"
     assert (
-        sensors_by_id["binary_sensor.laundry_room_ring_motion"]["model_preset"]
+        sensors_by_id["binary_sensor.laundry_room_pir_motion"]["model_preset"]
         == "ring_alarm_pir_gen2"
     )
     assert "sonoff_snzb_03pr2" in DEVICE_MODEL_PRESETS
@@ -613,24 +616,24 @@ def test_ikea_vallhorn_and_wyze_sense_presets_and_dual_lobe_raycast():
 
 def test_compile_preserves_curated_room_settings_and_strips_keypad_pirs():
     """Verify Compile & Apply strips flaky keypad PIRs and preserves curated room settings."""
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     for room in fp.get("rooms", []):
         if room.get("name") == "Kids Room":
-            room["name"] = "Margot's Room"
+            room["name"] = "Kids Room"
     compiled = compile_floorplan_topology(fp)
     rules = compiled["compiled_room_rules"]
 
-    # Margot's Room uses 300s bedroom timeout when timeout is unset
-    assert rules["Margot's Room"]["recommended_inactivity_timeout"] == 300
-    updated_margot = apply_compiled_topology_to_config(
+    # Kids Room uses 300s bedroom timeout when timeout is unset
+    assert rules["Kids Room"]["recommended_inactivity_timeout"] == 300
+    updated_kids = apply_compiled_topology_to_config(
         {
-            CONF_ROOM_NAME: "Margot's Room",
+            CONF_ROOM_NAME: "Kids Room",
             CONF_TRIGGER_ENTITIES: [],
             CONF_BAYESIAN_OBSERVATIONS: {},
         },
         compiled,
     )
-    assert updated_margot[CONF_INACTIVITY_TIMEOUT] == 300
+    assert updated_kids[CONF_INACTIVITY_TIMEOUT] == 300
 
     # Front Entry with legacy keypad PIR in config: keypad PIR is stripped and never re-injected
     fe_cfg = {

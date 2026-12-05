@@ -8,7 +8,7 @@
 
 ## 1. Problem Statement & Root Cause
 
-On 2026-12-03, `binary_sensor.master_bedroom_presence` remained latched `on` at `99.0%` (`hmm_log_odds=4.6`) for over 3 hours while `person.steve` was at `McMaster-Carr`, both `private_ble_device` trackers were `not_home`, and every physical sensor in Master Bedroom was `off`.
+On 2026-12-03, `binary_sensor.master_bedroom_presence` remained latched `on` at `99.0%` (`hmm_log_odds=4.6`) for over 3 hours while `person.resident_a` was at `Work`, both `private_ble_device` trackers were `not_home`, and every physical sensor in Master Bedroom was `off`.
 
 Tracing the failure back to system requirements exposed two structural issues:
 1. **Violation of `GUARD-01` (Bounded Liveness) and bypass of `STATE-05`:**
@@ -17,7 +17,7 @@ Tracing the failure back to system requirements exposed two structural issues:
    - `NativeBLEScannerHub.collect_proxy_ranges()` did not filter stale advertisements (`age_sec > max_ble_age_sec`) before returning `ranges`, bypassing `ble_kalman_tracker.py`'s `not ranges` reset check.
    - `extract_ekf_room_probs()` ignored `active_proxy_count == 0`, and `ekf_stationary_hold` in `HouseHMMEngine` had no finite max-hold timeout.
 2. **Fragmented cross-domain ownership:**
-   - Four modules (`ble_scanner_hub.py`, `ble_kalman_tracker.py`, `hmm_topology.py`/`hmm_engine.py`, and `perimeter_helpers.py`) each performed partial, inconsistent tracker/away checks without inspecting HA `person.*` entities, named zones (e.g. `McMaster-Carr`), or corroborating location trackers.
+   - Four modules (`ble_scanner_hub.py`, `ble_kalman_tracker.py`, `hmm_topology.py`/`hmm_engine.py`, and `perimeter_helpers.py`) each performed partial, inconsistent tracker/away checks without inspecting HA `person.*` entities, named zones (e.g. `Work`), or corroborating location trackers.
 
 ---
 
@@ -73,7 +73,7 @@ class HousePresenceContext:
 3. Resolution precedence per resident:
    - Evaluate `person.<id>` state + primary non-BLE trackers:
      - Any primary tracker or `person.<id>` is `"home"` (and not contradicted by `person.<id>` being in a named non-home zone) → `status="home"`, `ble_eligible=True`.
-     - `person.<id>` is a named non-home zone (e.g. `"McMaster-Carr"`) → `status="away_zone"`, `zone=state`, `ble_eligible=False`.
+     - `person.<id>` is a named non-home zone (e.g. `"Work"`) → `status="away_zone"`, `zone=state`, `ble_eligible=False`.
      - `person.<id>` is `"not_home"` (or all primary non-BLE trackers are `"not_home"`/non-home zone) → `status="away"`, `ble_eligible=False`.
      - `person.<id>` is `"unknown"`/`"unavailable"` and no primary non-BLE tracker has a known state:
        - If `secondary_trackers` are configured and **all** are definitively in a non-home zone / `"not_home"` → `status="away_corroborated"`, `ble_eligible=False`.
@@ -109,7 +109,7 @@ class HousePresenceContext:
 
 1. `tests/spatial/test_resident_presence.py`:
    - Auto-discovery of `person.*` with trackers vs ignoring trackerless accounts.
-   - `McMaster-Carr` named zone and `not_home` invalidate linked BLE tracker (`ble_eligible=False`).
+   - `Work` named zone and `not_home` invalidate linked BLE tracker (`ble_eligible=False`).
    - Secondary car tracker away while phone is `home` does NOT invalidate resident.
    - Auto-Guest Mode ignores 15s single-camera blip, activates on sustained 30s camera or 2-room activity, clears on resident return or 180s vacancy.
 2. `tests/spatial/test_ble_kalman_tracker.py`:

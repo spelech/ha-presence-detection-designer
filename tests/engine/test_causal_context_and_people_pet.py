@@ -69,7 +69,10 @@ def test_co_presence_resident_a_and_pet_and_untracked_resident_b():
         "binary_sensor.dining_room_motion": "on",
         "binary_sensor.dining_room_dog_occupancy": "on",
     }
+    from tests.golden.floorplan_snapshot import load_golden_floorplan
+
     frame = evaluate_spatial_frame(
+        floorplan=load_golden_floorplan(),
         state_getter=lambda eid: states.get(eid, "off"),
         now_ts=1000.0,
         ble_decider_enabled=True,

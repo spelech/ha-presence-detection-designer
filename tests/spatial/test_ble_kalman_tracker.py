@@ -13,9 +13,7 @@ from custom_components.presence_detection_designer.spatial.ble_kalman_tracker im
     KalmanConfig,
     ekf_room_probability_to_likelihood,
 )
-from custom_components.presence_detection_designer.spatial.spatial_topology import (
-    get_default_floorplan,
-)
+from tests.golden.floorplan_snapshot import load_golden_floorplan
 
 pytestmark = pytest.mark.requirement("BLE-04", category="BLE", req_type="PositiveFeature")
 
@@ -130,18 +128,18 @@ def test_ekf_mahalanobis_gate_rejects_multipath_spike():
 
 def test_ekf_camera_snap_collapses_uncertainty_and_room_probabilities():
     """Camera position update collapses covariance and yields high room probability."""
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     main_rooms = [r for r in fp["rooms"] if r["floor"] == "main"]
     ekf = BLEKalmanTracker()
 
     # Initialize roughly near Kitchen/Family Room border with large uncertainty
-    ekf.update_position(520.0, 190.0, sigma_ft=10.0, floor="main", now_ts=1.0)
+    ekf.update_position(660.0, 295.0, sigma_ft=10.0, floor="main", now_ts=1.0)
     est_wide = ekf.get_estimate(main_rooms)
     assert est_wide.room_probabilities["Kitchen"] > 0.2
     assert est_wide.room_probabilities["Family Room"] > 0.2
 
-    # Frigate kitchen_island person sub-zone snaps cleanly inside Kitchen (390, 180)
-    ekf.update_position(390.0, 180.0, sigma_ft=2.5, floor="main", now_ts=2.0)
+    # Frigate kitchen_island person sub-zone snaps cleanly inside Kitchen (660, 180)
+    ekf.update_position(660.0, 180.0, sigma_ft=2.5, floor="main", now_ts=2.0)
     est_tight = ekf.get_estimate(main_rooms)
     assert est_tight.top_room == "Kitchen"
     assert est_tight.top_room_prob > 0.85
@@ -174,11 +172,11 @@ def test_ekf_floor_hysteresis_resists_single_tick_vertical_bleed():
 
 def test_ekf_multi_occupant_gating_ignores_distant_person():
     """Resident B triggering upstairs or in Family Room must not pull Resident A's Kitchen EKF track."""
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     mgr = HouseEKFManager()
 
     # Resident A is cleanly tracked in Kitchen on main floor via BLE proxies
-    kitchen_x, kitchen_y = 390.0, 180.0
+    kitchen_x, kitchen_y = 660.0, 180.0
     main_proxies = [p for p in fp["ble_proxies"] if p["floor"] == "main"]
     for t in range(1, 12):
         meas = [
@@ -197,7 +195,7 @@ def test_ekf_multi_occupant_gating_ignores_distant_person():
             ble_ranges=meas,
             floorplan=fp,
             now_ts=float(t),
-            active_camera_hits=[("upstairs", 460.0, 120.0), ("main", 720.0, 220.0)],
+            active_camera_hits=[("upstairs", 460.0, 120.0), ("main", 420.0, 460.0)],
         )
 
     assert est.floor == "main"
@@ -256,7 +254,7 @@ def test_ekf_floor_stability_v2_prevents_2proxy_count_bias():
 
 def test_ekf_floor_stability_v2_no_area_hint_double_count_and_camera_hold():
     """With v2 enabled, area-floor bounce is not double-counted and incumbent camera holds floor."""
-    fp = get_default_floorplan()
+    fp = load_golden_floorplan()
     mgr = HouseEKFManager(KalmanConfig(ekf_floor_stability_v2=True))
     tid = "device_tracker.resident_a_phone"
 

@@ -42,7 +42,7 @@ from tests.harness.virtual_ha import VirtualHAHarness
 def test_non_exclusive_sensor_classification_and_weight_resolution() -> None:
     """@requirement SIGNAL-02: Machine/device/env signals classify as non-human-exclusive supporting."""
     non_exclusive = [
-        ("sensor.office_ups_used_watts_filtered", "power_monitor"),
+        ("sensor.office_desk_power_watts", "power_monitor"),
         ("media_player.basement_theater_tv", "media_player"),
         ("binary_sensor.basement_media_playing", "media_player"),
         ("light.guest_room_nightstands", "actuator"),
@@ -84,7 +84,7 @@ def test_ups_watts_never_pins_resident_a_location_in_spatial_frame() -> None:
     """@requirement SIGNAL-02: High UPS load alone does not pin Resident A to Office."""
     fp = get_default_floorplan()
     states = {
-        "sensor.office_ups_used_watts_filtered": "285",
+        "sensor.office_desk_power_watts": "285",
         "sensor.resident_a_phone_ble_area": "unknown",
         "sensor.resident_a_tablet_ble_area": "unknown",
         "sensor.resident_a_watch_ble_area": "unknown",
@@ -141,7 +141,7 @@ async def test_migration_topology_and_state_graph_demote_and_label_non_exclusive
         CONF_ROOM_NAME: "Office",
         CONF_BAYESIAN_OBSERVATIONS: [
             {
-                "entity_id": "sensor.office_ups_used_watts_filtered",
+                "entity_id": "sensor.office_desk_power_watts",
                 "label": "Office UPS",
                 "preset": "supporting",
                 "operator": "greater_than",
@@ -165,7 +165,7 @@ async def test_migration_topology_and_state_graph_demote_and_label_non_exclusive
 
     body = json.loads(resp.text)
     weights = {w["entity_id"]: w for w in body["rooms"][0]["sensor_weights"]}
-    assert weights["sensor.office_ups_used_watts_filtered"]["human_exclusive"] is False
+    assert weights["sensor.office_desk_power_watts"]["human_exclusive"] is False
     assert weights["light.office_lights"]["human_exclusive"] is False
 
 

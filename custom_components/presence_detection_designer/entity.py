@@ -61,7 +61,7 @@ class PresenceDesignerEntityMixin:
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry_id)},
             name=coordinator.room_name,
-            manufacturer="Resident An T. Pelech",
+            manufacturer="Steven T. Pelech",
             model="Presence Detection Designer",
         )
 

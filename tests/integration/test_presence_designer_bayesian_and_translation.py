@@ -178,7 +178,7 @@ def test_yaml_and_natural_language_roundtrip():
       prob_given_false: 0.02
       to_state: "on"
     - platform: numeric_state
-      entity_id: sensor.office_ups_used_watts_filtered
+      entity_id: sensor.office_desk_power_watts
       prob_given_true: 0.85
       prob_given_false: 0.05
       above: 140
@@ -218,7 +218,7 @@ async def test_probability_sensor_and_services(mock_hass):
         CONF_TRIGGER_ENTITIES: ["binary_sensor.office_desk_person_occupancy"],
         CONF_SUSTAINING_CONDITIONS: [
             {
-                "entity_id": "sensor.office_ups_used_watts_filtered",
+                "entity_id": "sensor.office_desk_power_watts",
                 "operator": ConditionOperator.GREATER_THAN,
                 "state": "140",
                 "label": "Workstation Active Load",
@@ -247,7 +247,7 @@ async def test_probability_sensor_and_services(mock_hass):
         ],
         CONF_CAMERA_ENTITY: "camera.office",
         CONF_LLM_ENABLED: True,
-        CONF_LLM_API_URL: "http://10.0.0.10:8448/v1/chat/completions",
+        CONF_LLM_API_URL: "http://localhost:8448/v1/chat/completions",
     }
 
     state_map = {
@@ -261,8 +261,8 @@ async def test_probability_sensor_and_services(mock_hass):
             state="off",
             attributes={"friendly_name": "Office Desk Person"},
         ),
-        "sensor.office_ups_used_watts_filtered": MagicMock(
-            entity_id="sensor.office_ups_used_watts_filtered",
+        "sensor.office_desk_power_watts": MagicMock(
+            entity_id="sensor.office_desk_power_watts",
             state="90",
             attributes={"friendly_name": "Office UPS Watts"},
         ),
@@ -396,7 +396,7 @@ async def test_llm_verifier_text_generation_and_ai_task(mock_hass):
     verifier = LLMVerifier(
         hass=mock_hass,
         provider_type=LLMProviderType.VISION_API,
-        api_url="http://10.0.0.10:8448/v1/chat/completions",
+        api_url="http://localhost:8448/v1/chat/completions",
         api_key="test-key",
         model="gemini-2.5-flash",
         session=mock_session,

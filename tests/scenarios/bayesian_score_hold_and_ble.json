@@ -44,7 +44,7 @@
           "cooldown_weighted": 1800.0
         },
         {
-          "entity_id": "sensor.office_ups_used_watts_filtered",
+          "entity_id": "sensor.office_desk_power_watts",
           "operator": "greater_than",
           "state": "140",
           "preset": "supporting",
@@ -83,7 +83,7 @@
     "binary_sensor.office_occupancy": "on",
     "binary_sensor.office_person_occupancy": "off",
     "binary_sensor.kitchen_island_person_occupancy": "off",
-    "sensor.office_ups_used_watts_filtered": "220"
+    "sensor.office_desk_power_watts": "220"
   },
   "steps": [
     {

@@ -392,7 +392,7 @@ class LayeredSignalGenerator:
                 heading = float(sen.get("heading_deg", 0))
                 fov = float(sen.get("fov_deg", 110))
                 reach = float(sen.get("range_px", 190))
-                is_ecobee = eid in ECOBEE_MOTION_ENTITIES
+                is_ecobee = eid in ECOBEE_MOTION_ENTITIES or "ecobee" in eid.lower()
                 is_pet_immune = str(sen.get("model_preset", "")) == "ring_alarm_pir_gen2"
 
                 triggered_now = False
@@ -528,7 +528,7 @@ class LayeredSignalGenerator:
             for t0, t1, watts in fz.remote_ups_watts_windows:
                 if t0 <= t <= t1:
                     ups_val = watts
-            state_map["sensor.office_ups_used_watts_filtered"] = f"{ups_val:.1f}"
+            state_map["sensor.office_desk_power_watts"] = f"{ups_val:.1f}"
 
             dhum_val = 0.0
             for t0, t1, dh in fz.shower_humidity_windows:
