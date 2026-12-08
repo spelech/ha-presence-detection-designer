@@ -227,3 +227,15 @@ tests/harness/ & scripts/
 7. **Score/Hold-Only Bayesian & Asymmetric Negative Evidence (`BAYES-01`..`BAYES-04`)**: `RoomEvidenceSnapshot.human_evidence_active` excludes `bayesian_occupied`, limiting Bayesian fusion to confidence scoring and bounded `occupied_holding`. `build_effective_observations()` respects explicit observation lists without silent clutter injection, `temper_observation_dict_reliability()` + `resolve_observation_weights()` prevent double-tempering and repair `< 0.50` supporting floors, and `apply_contextual_bayesian_penalties()` keeps camera/PIR `off` neutral while allowing negative BLE likelihood only when the destination room is physically corroborated.
 8. **Single-Owner Resident & Location Resolution (`PERSON-01`..`PERSON-03`, `GUARD-01`)**: `spatial/resident_presence.py` (`ResidentPresenceResolver`) is the sole owner of cross-domain person/zone/tracker resolution, emitting an immutable `HousePresenceContext` per tick. Away residents immediately invalidate linked BLE/EKF tracks (`ble_eligible=False`), secondary vehicle trackers only corroborate and never solo-override a `home` resident away, corroborated away-house activity can automatically enter `guest` mode (`auto_guest_active`), and EKF/HMM tracks enforce bounded liveness (`max_unseen_ble_sec`, `active_proxy_count > 0`, `max_ekf_hold_sec`).
 9. **Shared Service Layer, Native MCP & Usage Telemetry (`MCP-01`..`MCP-04`)**: `api/pdd_service_read.py` and `api/pdd_service_control.py` provide a single shared service layer backing both `/api/presence_detection_designer/diagnostics` (REST) and `/api/presence_detection_designer/mcp` (authenticated Streamable HTTP MCP JSON-RPC 2.0), with read-only safety (`update_auto_guest=False`) and persisted per-tool usage telemetry in `api/mcp_telemetry.py`.
+
+---
+
+## Debugging & Architecture Rule (PDD & Automations)
+
+When investigating inconsistent presence or lighting behavior:
+
+1. **Root-Cause at Implementation, Fix at Architecture**: Trace every room-level symptom down to the underlying sensor physics, HMM/EKF code path, or blueprint logic. Never stop at a per-room band-aid.
+2. **Challenge Existing Assumptions & Requirements**: Before patching, ask *why* the software or automation architecture allowed the failure (e.g., trusting a noisy edge sensor over Frigate, hardcoded room roles, uncalibrated illuminance floors, silent automation drift). Establish new requirements and update `REQUIREMENTS.md` / `ARCHITECTURE.md` when assumptions prove false.
+3. **Systemic Fix First, Room Tuning Second**: Fix the PDD engine or shared blueprint behavior first with regression tests, then apply minimal room-specific tuning (Frigate zone masks, physical sensor placement, room role/thresholds).
+4. **Verify Against Live Telemetry**: Validate both the diagnosis and the fix using Home Assistant history, PDD live diagnostics, and timeline transitions—never guesswork.
+

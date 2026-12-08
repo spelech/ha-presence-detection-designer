@@ -228,35 +228,70 @@ async def test_hmm05_tentative_entry_fast_self_correction_and_entity_attributes(
 
 @pytest.mark.requirement("HMM-09", category="HMM", req_type="PositiveFeature")
 @pytest.mark.requirement("HMM-10", category="HMM", req_type="PositiveFeature")
-def test_hmm06_tier2_edge_vision_corroboration_spillover_guard_and_vlm_escalation() -> None:
-    """HMM-06: Tier-2 Tapo edge vision guards spillover, confirms tentative entries, and escalates VLM."""
+def test_hmm06_tier2_edge_vision_pir_semantics_pet_suppression_and_vlm_escalation() -> None:
+    """HMM-06: Tapo cell_motion is ignored; person_detection uses PIR-like semantics & VLM escalation."""
     fp = load_golden_floorplan()
-    # Attach Tapo person detection to Family Room (spills_into Kitchen/Front Entry)
-    # and Storage Room (spills_into == [])
+    # Attach Tapo person_detection + cell_motion_detection to Family Room (spills_into Kitchen)
+    # and Master Bedroom / Storage Room (non-spilling)
     for cam in fp.get("cameras") or []:
         if cam.get("host_room") == "Family Room":
-            cam["edge_vision_entities"] = ["binary_sensor.family_room_camera_person_detection"]
+            cam["edge_vision_entities"] = [
+                "binary_sensor.family_room_camera_person_detection",
+                "binary_sensor.family_room_camera_cell_motion_detection",
+            ]
+        elif cam.get("host_room") == "Master Bedroom":
+            cam["edge_vision_entities"] = [
+                "binary_sensor.master_bedroom_person_detection",
+                "binary_sensor.master_bedroom_cell_motion_detection",
+            ]
         elif cam.get("host_room") == "Storage Room":
             cam["edge_vision_entities"] = ["binary_sensor.storage_area_camera_person_detection"]
 
     cfgs = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
     topo = HouseTopologyModel(fp, cfgs)
+
+    # 0) Raw pixel-change sensors (cell_motion_detection) are never bound to edge_vision
+    for room in ("Family Room", "Master Bedroom"):
+        bound_ids = {ev.entity_id for ev in topo.room_edge_vision[room]}
+        assert not any("cell_motion" in eid for eid in bound_ids)
+        assert any("person_detection" in eid for eid in bound_ids)
+
     engine = HouseHMMEngine(topology=topo)
 
-    # 1) Spilling whole-frame Tapo camera in Family Room CANNOT solo-trigger a vacant room
-    states = {"binary_sensor.family_room_camera_person_detection": "on"}
+    # 1) Tapo person_detection CANNOT solo-trigger a vacant room (spilling OR non-spilling)
+    states = {
+        "binary_sensor.family_room_camera_person_detection": "on",
+        "binary_sensor.storage_area_camera_person_detection": "on",
+    }
     ts, snaps = _step_seconds(engine, states, 5000.0, 5)
     assert snaps["Family Room"].is_occupied is False
     assert snaps["Family Room"].edge_vision_active is False
+    assert snaps["Storage Room"].is_occupied is False
+    assert snaps["Storage Room"].edge_vision_active is False
 
-    # 2) With local PIR active, Tier-2 Tapo corroborates & confirms Family Room entry
-    states["binary_sensor.family_room_motion_occupancy"] = "on"
+    # 2) No circular unlock: Tapo person_detection + uncorroborated cold PIR stays vacant
+    states = {
+        "binary_sensor.family_room_camera_person_detection": "on",
+        "binary_sensor.family_room_motion_occupancy": "on",
+    }
+    ts, snaps = _step_seconds(engine, states, ts, 3)
+    assert snaps["Family Room"].is_occupied is False
+
+    # 3) With legitimate corroboration (active neighbor Kitchen), fresh PIR + Tapo enters & confirms
+    ts, _ = _step_seconds(engine, {}, ts, 2)
+    engine.occupied["Kitchen"] = True
+    engine.log_odds["Kitchen"] = 2.5
+    engine.last_fresh_trigger_ts["Kitchen"] = ts
+    states = {
+        "binary_sensor.family_room_camera_person_detection": "on",
+        "binary_sensor.family_room_motion_occupancy": "on",
+    }
     ts, snaps = _step_seconds(engine, states, ts, 2)
     assert snaps["Family Room"].is_occupied is True
     assert snaps["Family Room"].edge_vision_active is True
     assert snaps["Family Room"].entry_confirmed is True
 
-    # 3) Tier-2 active while Tier-1 Frigate subzones stay clear in [20%, 80%) escalates VLM rapidly
+    # 4) Tier-2 active while Tier-1 Frigate subzones stay clear in [20%, 80%) escalates VLM rapidly
     states["binary_sensor.family_room_motion_occupancy"] = "off"
     engine.log_odds["Family Room"] = 0.0  # 50% ambiguous
     ts, snaps = _step_seconds(engine, states, ts, 3)
@@ -264,8 +299,57 @@ def test_hmm06_tier2_edge_vision_corroboration_spillover_guard_and_vlm_escalatio
     assert snaps["Family Room"].llm_ambiguity_active is True
     assert snaps["Family Room"].vlm_escalation_reason == "tier2_disagrees_with_frigate"
 
-    # 4) Dedicated non-spilling Tapo camera (Storage Room) CAN boost & occupy without PIR
-    states = {"binary_sensor.storage_area_camera_person_detection": "on"}
-    ts, snaps = _step_seconds(engine, states, ts, 4)
-    assert snaps["Storage Room"].edge_vision_active is True
-    assert snaps["Storage Room"].is_occupied is True
+    # 5) Frigate dog_occupancy suppresses Tapo person_detection AND protects Master Bathroom dead_end_hold
+    engine2 = HouseHMMEngine(topology=topo)
+    # Master Bathroom occupied in shower (dead-end hold)
+    engine2.occupied["Master Bathroom"] = True
+    engine2.log_odds["Master Bathroom"] = 2.5
+    engine2.entered_at["Master Bathroom"] = 6000.0
+    engine2.last_human_phys_ts["Master Bathroom"] = 6000.0
+    dog_states = {
+        "binary_sensor.master_bedroom_dog_occupancy": "on",
+        "binary_sensor.master_bedroom_person_detection": "on",
+        "binary_sensor.master_bedroom_motion_occupancy": "on",
+    }
+    ts2, snaps2 = _step_seconds(engine2, dog_states, 6000.0, 15)
+    assert snaps2["Master Bedroom"].is_occupied is False
+    assert snaps2["Master Bedroom"].edge_vision_active is False
+    assert snaps2["Master Bathroom"].is_occupied is True
+    assert "dead_end_hold" in snaps2["Master Bathroom"].active_drivers
+
+
+@pytest.mark.requirement("HMM-11", category="HMM", req_type="PositiveFeature")
+def test_hmm07_laundry_room_not_transit_holds_while_pir_latched_and_retriggers() -> None:
+    """HMM-07: Laundry Room is not a 4s transit room; holds while PIR latched & accepts re-triggers."""
+    fp = load_golden_floorplan()
+    cfgs = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
+    cfgs["Laundry Room"]["mode"] = "bounded"
+    topo = HouseTopologyModel(fp, cfgs)
+
+    assert "Laundry Room" not in topo.transit_rooms
+    assert topo.room_role["Laundry Room"] == "standard"
+    assert "Front Entry" in topo.transit_rooms
+    assert "Upstairs Hallway & Stairs" in topo.transit_rooms
+
+    # Explicit room_role override works
+    cfgs_override = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
+    cfgs_override["Laundry Room"]["room_role"] = "transit"
+    assert "Laundry Room" in HouseTopologyModel(fp, cfgs_override).transit_rooms
+
+    engine = HouseHMMEngine(topology=topo)
+
+    # 1) Walk into bounded Laundry Room (Ring PIR fires, no garage door open, no neighbor active)
+    #    Must enter AND remain occupied for the full 15s while PIR is latched on (not clear in 4s).
+    states = {"binary_sensor.laundry_room_ring_motion": "on"}
+    ts, snaps = _step_seconds(engine, states, 7000.0, 15)
+    assert snaps["Laundry Room"].is_occupied is True
+
+    # 2) PIR turns off and room eventually clears after inactivity
+    states["binary_sensor.laundry_room_ring_motion"] = "off"
+    ts, snaps = _step_seconds(engine, states, ts, 90)
+    assert snaps["Laundry Room"].is_occupied is False
+
+    # 3) Person moves again in Laundry Room (no door open, no neighbor active) -> must re-trigger!
+    states["binary_sensor.laundry_room_ring_motion"] = "on"
+    ts, snaps = _step_seconds(engine, states, ts, 2)
+    assert snaps["Laundry Room"].is_occupied is True
