@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.9.0](https://github.com/spelech/ha-presence-detection-designer/compare/v0.8.2...v0.9.0) (2026-12-08)
+
+
+### Features
+
+* **hmm:** retain live HMM & coordinator occupancy across config reloads and HA reboots ([#58](https://github.com/spelech/ha-presence-detection-designer/issues/58)) ([b962283](https://github.com/spelech/ha-presence-detection-designer/commit/b962283dcdd83ec100b3e692905513fc71fa0065))
+
+
+### Bug Fixes
+
+* **hmm:** treat Tapo edge vision as PIR-like and fix Laundry Room PIR decay/re-triggers ([#56](https://github.com/spelech/ha-presence-detection-designer/issues/56)) ([03f8d45](https://github.com/spelech/ha-presence-detection-designer/commit/03f8d4519627b7ed7da1289ed241b98bbef5147d))
+* **mcp:** harden pdd_explain_room explanation fallback and add read-only automation completeness audit ([#59](https://github.com/spelech/ha-presence-detection-designer/issues/59)) ([be13db1](https://github.com/spelech/ha-presence-detection-designer/commit/be13db1d188b2a57997171a03cb139ebc2c573af))
+
 ## [0.8.2](https://github.com/spelech/ha-presence-detection-designer/compare/v0.8.1...v0.8.2) (2026-12-05)
 
 
