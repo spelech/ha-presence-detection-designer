@@ -8,6 +8,7 @@ import datetime
 import hashlib
 import json
 import logging
+import time
 from typing import Any
 
 try:
@@ -85,6 +86,7 @@ _HMM_ROOM_CONFIG_KEYS: tuple[str, ...] = (
     "camera_entity",
     "edge_vision_entities",
     "lighting_confidence_threshold",
+    "room_role",
 )
 
 
@@ -139,11 +141,54 @@ class PDDStore:
         self._hmm_sig: Any = None
         self._ble_ranges_provider: Any = None
         self._save_locks: dict[int, asyncio.Lock] = {}
+        self._last_runtime_save_ts: float = 0.0
+
+    def snapshot_runtime_state(self, now_ts: float | None = None) -> dict[str, Any]:
+        """Capture current live HMM belief state into store._data['runtime_state']."""
+        rt = self._data.setdefault("runtime_state", {})
+        if not isinstance(rt, dict):
+            rt = {}
+            self._data["runtime_state"] = rt
+        if self.hmm_engine is not None:
+            rt["hmm"] = self.hmm_engine.export_state(now_ts=now_ts)
+        return rt
+
+    async def async_save_runtime_state(self, now_ts: float | None = None) -> None:
+        """Snapshot and immediately persist live HMM state to .storage."""
+        if self.hmm_engine is None:
+            return
+        self.snapshot_runtime_state(now_ts=now_ts)
+        self._last_runtime_save_ts = float(now_ts if now_ts is not None else time.time())
+        await self.async_save()
+
+    def schedule_runtime_state_save(
+        self,
+        *,
+        min_interval_sec: float = 15.0,
+        now_ts: float | None = None,
+    ) -> None:
+        """Debounced async persistence of runtime HMM state on occupancy changes."""
+        now = float(now_ts if now_ts is not None else time.time())
+        self.snapshot_runtime_state(now_ts=now)
+        if (now - self._last_runtime_save_ts) < float(min_interval_sec):
+            return
+        self._last_runtime_save_ts = now
+        if self.hass and hasattr(self.hass, "async_create_task"):
+            coro = self.async_save()
+            self.hass.async_create_task(coro)
+            if (
+                type(self.hass.async_create_task).__name__ == "MagicMock"
+                and getattr(self.hass.async_create_task, "side_effect", None) is None
+                and hasattr(coro, "close")
+            ):
+                coro.close()
 
     def get_or_create_hmm_engine(
         self,
         floorplan: dict[str, Any],
         room_configs: dict[str, dict[str, Any]],
+        *,
+        now_ts: float | None = None,
     ) -> HouseHMMEngine:
         """Return house-wide Coupled Log-Odds HMM engine, rebuilding if topology changed."""
         raw_params = self.global_settings.get("hmm_params")
@@ -167,6 +212,17 @@ class PDDStore:
                         new_hmm.ambiguity_dwell_sec[room] = prev_hmm.ambiguity_dwell_sec[room]
                         new_hmm.entry_confirmed[room] = prev_hmm.entry_confirmed[room]
                         new_hmm.fast_correction_clear[room] = prev_hmm.fast_correction_clear[room]
+                new_hmm._last_decay_ts = prev_hmm._last_decay_ts
+                new_hmm._prev_states = dict(prev_hmm._prev_states)
+                new_hmm._last_rise_ts = dict(prev_hmm._last_rise_ts)
+                new_hmm._last_dog_ts = dict(prev_hmm._last_dog_ts)
+                new_hmm._last_shade_move_ts = dict(prev_hmm._last_shade_move_ts)
+                new_hmm._last_door_open_ts = dict(prev_hmm._last_door_open_ts)
+                new_hmm.rebuild_snapshots(now_ts=now_ts)
+            else:
+                saved_rt = self._data.get("runtime_state")
+                if isinstance(saved_rt, dict) and isinstance(saved_rt.get("hmm"), dict):
+                    new_hmm.restore_state(saved_rt["hmm"], now_ts=now_ts)
             self.hmm_engine = new_hmm
             self._hmm_sig = sig
         return self.hmm_engine

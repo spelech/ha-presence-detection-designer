@@ -66,6 +66,70 @@ def is_coupled_hmm_active(coord: Any) -> bool:
     return coord.room_name in fp_room_names
 
 
+def _collect_room_configs(
+    store: Any, domain_data: dict[str, Any], coord: Any
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """Assemble consistent house-wide room_configs from persisted store + live coordinators."""
+    coordinators_by_room: dict[str, Any] = {}
+    room_configs: dict[str, dict[str, Any]] = {}
+    stored_rooms = getattr(store, "rooms", None) if store is not None else None
+    if isinstance(stored_rooms, dict):
+        for rcfg in stored_rooms.values():
+            if isinstance(rcfg, dict) and rcfg.get("room_name"):
+                room_configs[str(rcfg["room_name"])] = dict(rcfg)
+    for obj in list(domain_data.values()):
+        if hasattr(obj, "state_machine") and hasattr(obj, "room_name"):
+            rname = str(obj.room_name)
+            coordinators_by_room[rname] = obj
+            room_configs[rname] = dict(getattr(obj, "config", {}) or {})
+    if hasattr(coord, "state_machine") and hasattr(coord, "room_name"):
+        c_name = str(coord.room_name)
+        coordinators_by_room.setdefault(c_name, coord)
+        room_configs[c_name] = dict(getattr(coord, "config", {}) or {})
+    return coordinators_by_room, room_configs
+
+
+def seed_coordinator_from_hmm_state(coord: Any, *, now_ts: float | None = None) -> bool:
+    """Silently seed coordinator occupancy from live or restored HMM state (zero fake transitions)."""
+    if not is_coupled_hmm_active(coord):
+        return False
+
+    domain_data = coord.hass.data.get(DOMAIN, {})
+    store = domain_data.get(DATA_STORE)
+    fp = store.get_floorplan()
+    ts = float(now_ts if now_ts is not None else time.time())
+
+    _, room_configs = _collect_room_configs(store, domain_data, coord)
+    hmm = store.get_or_create_hmm_engine(fp, room_configs, now_ts=ts)
+    rname = str(coord.room_name)
+    if not hmm.occupied.get(rname, False):
+        return False
+
+    snap = hmm.get_snapshot(rname)
+    if snap is None:
+        hmm.rebuild_snapshots(now_ts=ts)
+        snap = hmm.get_snapshot(rname)
+    if snap is None:
+        return False
+
+    sm = coord.state_machine
+    target_state = str(OccupancyState.OCCUPIED_CONFIRMED)
+    hsm = getattr(sm, "_machine", None)
+    if hsm is not None and callable(getattr(hsm, "set_state", None)):
+        hsm.set_state(target_state)
+    else:
+        sm.state = target_state
+    sm.bayesian_probability = float(snap.probability)
+    sm.bayesian_threshold = float(snap.theta_enter)
+    entered_ts = float(hmm.entered_at.get(rname, ts))
+    sm.last_occupied_time = entered_ts if entered_ts > 0.0 else ts
+    sm.last_transition_reason = "Restored active occupancy across reload/restart"
+    coord.last_hmm_snapshot = snap
+    coord._previous_presence = True
+    coord._occupied_start_time = sm.last_occupied_time
+    return True
+
+
 def evaluate_coordinator_hmm(coord: Any, *, now_ts: float | None = None) -> Any:
     """Step the house-wide Coupled Log-Odds HMM and sync all registered room coordinators."""
     if not is_coupled_hmm_active(coord):
@@ -78,24 +142,14 @@ def evaluate_coordinator_hmm(coord: Any, *, now_ts: float | None = None) -> Any:
     guest_mode_enabled = bool(gs.get("guest_mode_enabled", False))
     ts = float(now_ts if now_ts is not None else time.time())
 
-    coordinators_by_room: dict[str, Any] = {}
-    room_configs: dict[str, dict[str, Any]] = {}
-    cam_rejected_rooms: set[str] = set()
-    for obj in list(domain_data.values()):
-        if hasattr(obj, "state_machine") and hasattr(obj, "room_name"):
-            rname = str(obj.room_name)
-            coordinators_by_room[rname] = obj
-            room_configs[rname] = dict(getattr(obj, "config", {}) or {})
-            if is_camera_verification_rejected(obj, now_ts=ts):
-                cam_rejected_rooms.add(rname)
-    if hasattr(coord, "state_machine") and hasattr(coord, "room_name"):
-        c_name = str(coord.room_name)
-        coordinators_by_room.setdefault(c_name, coord)
-        room_configs.setdefault(c_name, dict(getattr(coord, "config", {}) or {}))
-        if is_camera_verification_rejected(coord, now_ts=ts):
-            cam_rejected_rooms.add(c_name)
+    coordinators_by_room, room_configs = _collect_room_configs(store, domain_data, coord)
+    cam_rejected_rooms: set[str] = {
+        rname
+        for rname, c_obj in coordinators_by_room.items()
+        if is_camera_verification_rejected(c_obj, now_ts=ts)
+    }
 
-    hmm = store.get_or_create_hmm_engine(fp, room_configs)
+    hmm = store.get_or_create_hmm_engine(fp, room_configs, now_ts=ts)
 
     # Single-owner cross-domain resident/location resolution (PERSON-01..PERSON-03)
     from ..spatial.resident_presence import HousePresenceContext
@@ -269,6 +323,13 @@ def dispatch_presence_transition(coord: Any) -> None:
             )
         except Exception:  # noqa: BLE001
             pass
+
+    if coord.hass and hasattr(coord.hass, "data") and isinstance(coord.hass.data, dict):
+        rt_store = coord.hass.data.get(DOMAIN, {}).get(DATA_STORE)
+        if rt_store is not None and callable(
+            getattr(rt_store, "schedule_runtime_state_save", None)
+        ):
+            rt_store.schedule_runtime_state_save()
 
     if not (coord.hass and coord.notify_enabled):
         return

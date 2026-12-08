@@ -76,6 +76,7 @@ def _default_store_data() -> dict[str, Any]:
         "revisions": {},
         "timeline": {},
         "floorplan": get_default_floorplan(),
+        "runtime_state": {},
     }
 
 
