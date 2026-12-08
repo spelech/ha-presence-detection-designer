@@ -98,6 +98,15 @@ def test_hmm_export_and_restore_state_fresh_and_stale() -> None:
     assert hmm4.restore_state(exported, now_ts=now - 600.0, max_age_sec=3600.0) == 0
     assert hmm4.occupied["Master Bedroom"] is False
 
+    # NaN / corrupt numeric fields fall back safely without raising or pinning to _L_MAX
+    corrupt = copy.deepcopy(exported)
+    corrupt["rooms"]["Master Bedroom"]["log_odds"] = float("nan")
+    corrupt["rooms"]["Master Bedroom"]["entered_at"] = "bad_value"
+    hmm5 = HouseHMMEngine(topology=topo)
+    assert hmm5.restore_state(corrupt, now_ts=now + 10.0, max_age_sec=3600.0) >= 1
+    assert hmm5.log_odds["Master Bedroom"] == pytest.approx(_L_PRIOR, abs=1e-4)
+    assert hmm5.entered_at["Master Bedroom"] == -1e9
+
 
 @pytest.mark.asyncio
 async def test_config_reload_retains_occupancy_without_fake_transition(tmp_path: Path) -> None:
@@ -209,5 +218,73 @@ async def test_ha_reboot_restores_persisted_hmm_state_without_fake_transition(
     # Next tick after boot stays occupied with ZERO fake off -> on transition
     evaluate_coordinator_hmm(coord2, now_ts=now + 46.0)
     coord2.async_update_listeners()
+    transition_events = [e for e in hass2._fired_events if e[0] == EVENT_PRESENCE_TRANSITION]
+    assert transition_events == []
+
+
+@pytest.mark.asyncio
+async def test_multi_room_cold_boot_does_not_thrash_hmm_or_wipe_unloaded_room(
+    tmp_path: Path,
+) -> None:
+    """Booting 15 other rooms before Master Bedroom must not rebuild HMM or drain Master Bedroom."""
+    fp = load_golden_floorplan()
+    cfgs = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
+    now = time.time()
+
+    saved_disk: dict[str, Any] = {}
+
+    async def _fake_save(data: dict[str, Any]) -> None:
+        saved_disk.clear()
+        saved_disk.update(copy.deepcopy(data))
+
+    async def _fake_load() -> dict[str, Any]:
+        return copy.deepcopy(saved_disk)
+
+    # Pre-reboot: Master Bedroom occupied at moderate log_odds=1.0 with TV playing
+    hass1 = _make_fake_hass(tmp_path, {"media_player.master_bedroom_tv_androidtv": "playing"})
+    store1 = PDDStore(hass1)
+    store1._store = SimpleNamespace(async_load=_fake_load, async_save=_fake_save)
+    store1._data["floorplan"] = fp
+    store1._data["rooms"] = {
+        f"entry_{i}": copy.deepcopy(r) for i, r in enumerate(HOUSE_ROOM_CONFIGS)
+    }
+    hass1.data[DOMAIN][DATA_STORE] = store1
+
+    hmm1 = store1.get_or_create_hmm_engine(fp, cfgs, now_ts=now)
+    hmm1.occupied["Master Bedroom"] = True
+    hmm1.log_odds["Master Bedroom"] = 1.0
+    hmm1.entered_at["Master Bedroom"] = now - 600.0
+    hmm1.last_human_phys_ts["Master Bedroom"] = now - 10.0
+    hmm1.entry_confirmed["Master Bedroom"] = True
+    await store1.async_save_runtime_state(now_ts=now)
+
+    # Post-reboot: boot ALL other rooms first, calling seed + async_refresh_all_states() on each
+    hass2 = _make_fake_hass(tmp_path, {"media_player.master_bedroom_tv_androidtv": "playing"})
+    store2 = PDDStore(hass2)
+    store2._store = SimpleNamespace(async_load=_fake_load, async_save=_fake_save)
+    await store2.async_load()
+    hass2.data[DOMAIN][DATA_STORE] = store2
+
+    other_rooms = [r for r in HOUSE_ROOM_CONFIGS if r["room_name"] != "Master Bedroom"]
+    first_hmm_ref = None
+    for idx, rcfg in enumerate(other_rooms):
+        eid = f"entry_other_{idx}"
+        c = RoomPresenceCoordinator(hass2, eid, copy.deepcopy(rcfg))
+        hass2.data[DOMAIN][eid] = c
+        seed_coordinator_from_hmm_state(c, now_ts=now + 30.0)
+        if first_hmm_ref is None:
+            first_hmm_ref = store2.hmm_engine
+        c.async_refresh_all_states()
+        # Same HMM instance throughout boot (zero rebuild thrashing!)
+        assert store2.hmm_engine is first_hmm_ref
+
+    # Now boot Master Bedroom last -> must STILL be occupied with zero fake transitions
+    mb_coord = RoomPresenceCoordinator(hass2, "entry_mb", copy.deepcopy(cfgs["Master Bedroom"]))
+    hass2.data[DOMAIN]["entry_mb"] = mb_coord
+    assert seed_coordinator_from_hmm_state(mb_coord, now_ts=now + 30.0) is True
+    assert mb_coord.state_machine.is_present is True
+    assert mb_coord._previous_presence is True
+    mb_coord.async_refresh_all_states()
+    assert mb_coord.state_machine.is_present is True
     transition_events = [e for e in hass2._fired_events if e[0] == EVENT_PRESENCE_TRANSITION]
     assert transition_events == []

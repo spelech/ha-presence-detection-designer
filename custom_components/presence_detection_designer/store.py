@@ -86,6 +86,7 @@ _HMM_ROOM_CONFIG_KEYS: tuple[str, ...] = (
     "camera_entity",
     "edge_vision_entities",
     "lighting_confidence_threshold",
+    "room_role",
 )
 
 
@@ -154,6 +155,8 @@ class PDDStore:
 
     async def async_save_runtime_state(self, now_ts: float | None = None) -> None:
         """Snapshot and immediately persist live HMM state to .storage."""
+        if self.hmm_engine is None:
+            return
         self.snapshot_runtime_state(now_ts=now_ts)
         self._last_runtime_save_ts = float(now_ts if now_ts is not None else time.time())
         await self.async_save()
@@ -209,6 +212,12 @@ class PDDStore:
                         new_hmm.ambiguity_dwell_sec[room] = prev_hmm.ambiguity_dwell_sec[room]
                         new_hmm.entry_confirmed[room] = prev_hmm.entry_confirmed[room]
                         new_hmm.fast_correction_clear[room] = prev_hmm.fast_correction_clear[room]
+                new_hmm._last_decay_ts = prev_hmm._last_decay_ts
+                new_hmm._prev_states = dict(prev_hmm._prev_states)
+                new_hmm._last_rise_ts = dict(prev_hmm._last_rise_ts)
+                new_hmm._last_dog_ts = dict(prev_hmm._last_dog_ts)
+                new_hmm._last_shade_move_ts = dict(prev_hmm._last_shade_move_ts)
+                new_hmm._last_door_open_ts = dict(prev_hmm._last_door_open_ts)
                 new_hmm.rebuild_snapshots(now_ts=now_ts)
             else:
                 saved_rt = self._data.get("runtime_state")

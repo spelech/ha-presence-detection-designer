@@ -119,7 +119,9 @@ class HouseHMMEngine:
         """Rebuild cached RoomBeliefSnapshots from current in-memory belief vectors."""
         now = float(now_ts if now_ts is not None else time.time())
         theta_enter = float(self.params["theta_enter"])
-        theta_clear = max(0.05, theta_enter - float(self.params["hysteresis_gap"]))
+        theta_clear = max(
+            0.25, min(theta_enter - 0.06, theta_enter - float(self.params["hysteresis_gap"]))
+        )
         rebuilt: dict[str, RoomBeliefSnapshot] = {}
         for r in self.topology.tracked_rooms:
             lo = float(self.log_odds.get(r, _L_PRIOR))
@@ -166,26 +168,36 @@ class HouseHMMEngine:
             saved_at = float(payload.get("saved_at", 0.0))
         except (TypeError, ValueError):
             return 0
+        if not math.isfinite(saved_at):
+            return 0
         age = now - saved_at
         if saved_at <= 0.0 or age < -300.0 or age > float(max_age_sec):
             return 0
+
+        def _safe_float(val: Any, default: float) -> float:
+            try:
+                f = float(val)
+            except (TypeError, ValueError):
+                return default
+            return f if math.isfinite(f) else default
 
         restored = 0
         for r in self.topology.tracked_rooms:
             r_data = raw_rooms.get(r)
             if not isinstance(r_data, dict):
                 continue
-            try:
-                lo = float(r_data.get("log_odds", _L_PRIOR))
-            except (TypeError, ValueError):
-                lo = _L_PRIOR
+            lo = _safe_float(r_data.get("log_odds", _L_PRIOR), _L_PRIOR)
             self.log_odds[r] = max(_L_MIN, min(_L_MAX, lo))
             self.occupied[r] = bool(r_data.get("occupied", False))
-            self.entered_at[r] = float(r_data.get("entered_at", -1e9))
-            self.last_human_phys_ts[r] = float(r_data.get("last_human_phys_ts", -1e9))
+            self.entered_at[r] = _safe_float(r_data.get("entered_at", -1e9), -1e9)
+            self.last_human_phys_ts[r] = _safe_float(r_data.get("last_human_phys_ts", -1e9), -1e9)
             self.cam_active_ever[r] = bool(r_data.get("cam_active_ever", False))
-            self.last_fresh_trigger_ts[r] = float(r_data.get("last_fresh_trigger_ts", -1e9))
-            self.ambiguity_dwell_sec[r] = max(0.0, float(r_data.get("ambiguity_dwell_sec", 0.0)))
+            self.last_fresh_trigger_ts[r] = _safe_float(
+                r_data.get("last_fresh_trigger_ts", -1e9), -1e9
+            )
+            self.ambiguity_dwell_sec[r] = max(
+                0.0, _safe_float(r_data.get("ambiguity_dwell_sec", 0.0), 0.0)
+            )
             self.entry_confirmed[r] = bool(r_data.get("entry_confirmed", False))
             self.fast_correction_clear[r] = bool(r_data.get("fast_correction_clear", False))
             restored += 1
