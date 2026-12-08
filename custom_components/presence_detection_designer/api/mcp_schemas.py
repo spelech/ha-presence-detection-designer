@@ -12,7 +12,8 @@ MCP_TOOLS: list[dict[str, Any]] = [
         "description": (
             "Read-only snapshot of live PDD state: ResidentPresenceResolver house context "
             "(residents, zones, ble_eligible, auto_guest_active, house_mode), per-room HMM "
-            "probability/log-odds/drivers/transition history, and perimeter tracker state."
+            "probability/log-odds/drivers/transition history, perimeter tracker state, and "
+            "read-only automation completeness audit."
         ),
         "inputSchema": {
             "type": "object",

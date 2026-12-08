@@ -12,7 +12,19 @@ from typing import Any
 from ..const import DOMAIN
 from ..engine.coordinator import RoomPresenceCoordinator
 from ..spatial.resident_presence import HousePresenceContext
+from .automation_audit import build_automation_audit
 from .mcp_telemetry import get_mcp_telemetry
+
+
+def _resolve_state_machine_explanation(sm: Any) -> str:
+    """Resolve a natural-language explanation from a state machine with safe fallbacks."""
+    build_fn = getattr(sm, "build_natural_language_explanation", None)
+    if callable(build_fn):
+        return str(build_fn())
+    legacy_fn = getattr(sm, "get_natural_language_explanation", None)
+    if callable(legacy_fn):
+        return str(legacy_fn())
+    return str(getattr(sm, "bayesian_summary", "") or "")
 
 
 def find_room_coordinator(
@@ -72,6 +84,7 @@ def get_live_diagnostics(
 
     domain_data = (getattr(hass, "data", None) or {}).get(DOMAIN, {})
     rooms_out: dict[str, dict[str, Any]] = {}
+    matched_coordinators: list[tuple[str, RoomPresenceCoordinator]] = []
     filter_low = str(room_name).strip().lower() if room_name else None
 
     for eid, obj in domain_data.items() if isinstance(domain_data, dict) else ():
@@ -80,6 +93,7 @@ def get_live_diagnostics(
         rname = str(obj.room_name)
         if filter_low and rname.lower() != filter_low and str(eid).lower() != filter_low:
             continue
+        matched_coordinators.append((str(eid), obj))
         sm = obj.state_machine
         snap = getattr(obj, "last_hmm_snapshot", None)
         room_info: dict[str, Any] = {
@@ -121,6 +135,7 @@ def get_live_diagnostics(
         "house_context": house_ctx.summary_dict() if house_ctx is not None else None,
         "rooms": rooms_out,
         "perimeter": perimeter_out,
+        "automation_audit": build_automation_audit(hass, matched_coordinators),
         "mcp_telemetry_summary": {
             "total_calls": telemetry.snapshot(recent_limit=0)["total_calls"],
             "unique_tools_used": telemetry.snapshot(recent_limit=0)["unique_tools_used"],
@@ -222,7 +237,7 @@ def explain_room(hass: Any, store: Any, *, room_name: str) -> dict[str, Any]:
             float(getattr(snap, "probability_pct", sm.bayesian_probability_pct)), 1
         ),
         "summary": getattr(sm, "bayesian_summary", ""),
-        "explanation": sm.build_natural_language_explanation(),
+        "explanation": _resolve_state_machine_explanation(sm),
         "active_drivers": list(getattr(snap, "active_drivers", ()) or ()),
         "sustaining_active": bool(getattr(snap, "sustaining_active", False)),
         "trigger_entities": list(coord.config.get("trigger_entities") or []),
