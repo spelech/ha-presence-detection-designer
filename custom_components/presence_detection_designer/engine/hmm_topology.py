@@ -398,11 +398,7 @@ class HouseTopologyModel:
                 continue
             for ev_raw in cfg.get("edge_vision_entities") or []:
                 ev_eid = str(ev_raw).strip()
-                if (
-                    not ev_eid
-                    or ev_eid in seen_edge_eids[r]
-                    or _is_pixel_motion_entity(ev_eid)
-                ):
+                if not ev_eid or ev_eid in seen_edge_eids[r] or _is_pixel_motion_entity(ev_eid):
                     continue
                 low_ev = ev_eid.lower()
                 if not ("person" in low_ev or "people" in low_ev):
