@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -95,6 +96,104 @@ class HouseHMMEngine:
     def get_snapshot(self, room_name: str) -> RoomBeliefSnapshot | None:
         """Return latest belief snapshot for a room."""
         return self._snapshots.get(room_name)
+
+    def export_state(self, now_ts: float | None = None) -> dict[str, Any]:
+        """Serialize live per-room HMM belief state for persistence across reloads/reboots."""
+        ts = float(now_ts if now_ts is not None else time.time())
+        rooms_payload: dict[str, dict[str, Any]] = {}
+        for r in self.topology.tracked_rooms:
+            rooms_payload[r] = {
+                "log_odds": round(float(self.log_odds.get(r, _L_PRIOR)), 5),
+                "occupied": bool(self.occupied.get(r, False)),
+                "entered_at": float(self.entered_at.get(r, -1e9)),
+                "last_human_phys_ts": float(self.last_human_phys_ts.get(r, -1e9)),
+                "cam_active_ever": bool(self.cam_active_ever.get(r, False)),
+                "last_fresh_trigger_ts": float(self.last_fresh_trigger_ts.get(r, -1e9)),
+                "ambiguity_dwell_sec": float(self.ambiguity_dwell_sec.get(r, 0.0)),
+                "entry_confirmed": bool(self.entry_confirmed.get(r, False)),
+                "fast_correction_clear": bool(self.fast_correction_clear.get(r, False)),
+            }
+        return {"saved_at": ts, "rooms": rooms_payload}
+
+    def rebuild_snapshots(self, now_ts: float | None = None) -> dict[str, RoomBeliefSnapshot]:
+        """Rebuild cached RoomBeliefSnapshots from current in-memory belief vectors."""
+        now = float(now_ts if now_ts is not None else time.time())
+        theta_enter = float(self.params["theta_enter"])
+        theta_clear = max(0.05, theta_enter - float(self.params["hysteresis_gap"]))
+        rebuilt: dict[str, RoomBeliefSnapshot] = {}
+        for r in self.topology.tracked_rooms:
+            lo = float(self.log_odds.get(r, _L_PRIOR))
+            prob = _sigmoid(lo)
+            phys_ts = float(self.last_human_phys_ts.get(r, -1e9))
+            phys_age = max(0.0, now - phys_ts) if phys_ts > 0.0 else 1e9
+            rebuilt[r] = build_room_belief_snapshot(
+                self.topology,
+                r,
+                prob=prob,
+                log_odds=lo,
+                is_occupied=bool(self.occupied.get(r, False)),
+                theta_enter=theta_enter,
+                theta_clear=theta_clear,
+                ambiguity_dwell_sec=float(self.ambiguity_dwell_sec.get(r, 0.0)),
+                sustaining_active=False,
+                bounded_sealed=False,
+                ekf_room_prob=0.0,
+                active_drivers=["restored_state"] if self.occupied.get(r, False) else [],
+                phys_age=phys_age,
+                entry_confirmed=bool(self.entry_confirmed.get(r, False)),
+                fast_correction_clear=bool(self.fast_correction_clear.get(r, False)),
+                edge_vision_active=False,
+                vlm_escalation_reason=None,
+            )
+        self._snapshots = rebuilt
+        return rebuilt
+
+    def restore_state(
+        self,
+        payload: dict[str, Any] | None,
+        *,
+        now_ts: float | None = None,
+        max_age_sec: float = 3600.0,
+    ) -> int:
+        """Restore persisted per-room HMM state if snapshot is fresh; returns restored room count."""
+        if not isinstance(payload, dict):
+            return 0
+        raw_rooms = payload.get("rooms")
+        if not isinstance(raw_rooms, dict):
+            return 0
+        now = float(now_ts if now_ts is not None else time.time())
+        try:
+            saved_at = float(payload.get("saved_at", 0.0))
+        except (TypeError, ValueError):
+            return 0
+        age = now - saved_at
+        if saved_at <= 0.0 or age < -300.0 or age > float(max_age_sec):
+            return 0
+
+        restored = 0
+        for r in self.topology.tracked_rooms:
+            r_data = raw_rooms.get(r)
+            if not isinstance(r_data, dict):
+                continue
+            try:
+                lo = float(r_data.get("log_odds", _L_PRIOR))
+            except (TypeError, ValueError):
+                lo = _L_PRIOR
+            self.log_odds[r] = max(_L_MIN, min(_L_MAX, lo))
+            self.occupied[r] = bool(r_data.get("occupied", False))
+            self.entered_at[r] = float(r_data.get("entered_at", -1e9))
+            self.last_human_phys_ts[r] = float(r_data.get("last_human_phys_ts", -1e9))
+            self.cam_active_ever[r] = bool(r_data.get("cam_active_ever", False))
+            self.last_fresh_trigger_ts[r] = float(r_data.get("last_fresh_trigger_ts", -1e9))
+            self.ambiguity_dwell_sec[r] = max(0.0, float(r_data.get("ambiguity_dwell_sec", 0.0)))
+            self.entry_confirmed[r] = bool(r_data.get("entry_confirmed", False))
+            self.fast_correction_clear[r] = bool(r_data.get("fast_correction_clear", False))
+            restored += 1
+
+        if restored > 0:
+            self._last_decay_ts = now
+            self.rebuild_snapshots(now_ts=now)
+        return restored
 
     def _rise_age(self, eid: str, now_ts: float) -> float:
         rt = self._last_rise_ts.get(eid)

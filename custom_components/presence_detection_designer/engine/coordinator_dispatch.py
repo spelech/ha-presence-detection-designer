@@ -66,6 +66,57 @@ def is_coupled_hmm_active(coord: Any) -> bool:
     return coord.room_name in fp_room_names
 
 
+def seed_coordinator_from_hmm_state(coord: Any, *, now_ts: float | None = None) -> bool:
+    """Silently seed coordinator occupancy from live or restored HMM state (zero fake transitions)."""
+    if not is_coupled_hmm_active(coord):
+        return False
+
+    domain_data = coord.hass.data.get(DOMAIN, {})
+    store = domain_data.get(DATA_STORE)
+    fp = store.get_floorplan()
+    ts = float(now_ts if now_ts is not None else time.time())
+
+    # Assemble room_configs from persisted store rooms + any already-registered coordinators
+    room_configs: dict[str, dict[str, Any]] = {}
+    if callable(getattr(store, "get_all_rooms", None)):
+        for rcfg in (store.get_all_rooms() or {}).values():
+            if isinstance(rcfg, dict) and rcfg.get("room_name"):
+                room_configs[str(rcfg["room_name"])] = dict(rcfg)
+    for obj in list(domain_data.values()):
+        if hasattr(obj, "state_machine") and hasattr(obj, "room_name"):
+            room_configs[str(obj.room_name)] = dict(getattr(obj, "config", {}) or {})
+    if hasattr(coord, "room_name"):
+        room_configs[str(coord.room_name)] = dict(getattr(coord, "config", {}) or {})
+
+    hmm = store.get_or_create_hmm_engine(fp, room_configs, now_ts=ts)
+    rname = str(coord.room_name)
+    if not hmm.occupied.get(rname, False):
+        return False
+
+    snap = hmm.get_snapshot(rname)
+    if snap is None:
+        hmm.rebuild_snapshots(now_ts=ts)
+        snap = hmm.get_snapshot(rname)
+    if snap is None:
+        return False
+
+    sm = coord.state_machine
+    target_state = str(OccupancyState.OCCUPIED_CONFIRMED)
+    if hasattr(sm, "machine") and callable(getattr(sm.machine, "set_state", None)):
+        sm.machine.set_state(target_state)
+    else:
+        sm.state = target_state
+    sm.bayesian_probability = float(snap.probability)
+    sm.bayesian_threshold = float(snap.theta_enter)
+    entered_ts = float(hmm.entered_at.get(rname, ts))
+    sm.last_occupied_time = entered_ts if entered_ts > 0.0 else ts
+    sm.last_transition_reason = "Restored active occupancy across reload/restart"
+    coord.last_hmm_snapshot = snap
+    coord._previous_presence = True
+    coord._occupied_start_time = sm.last_occupied_time
+    return True
+
+
 def evaluate_coordinator_hmm(coord: Any, *, now_ts: float | None = None) -> Any:
     """Step the house-wide Coupled Log-Odds HMM and sync all registered room coordinators."""
     if not is_coupled_hmm_active(coord):
@@ -269,6 +320,13 @@ def dispatch_presence_transition(coord: Any) -> None:
             )
         except Exception:  # noqa: BLE001
             pass
+
+    if coord.hass and hasattr(coord.hass, "data") and isinstance(coord.hass.data, dict):
+        rt_store = coord.hass.data.get(DOMAIN, {}).get(DATA_STORE)
+        if rt_store is not None and callable(
+            getattr(rt_store, "schedule_runtime_state_save", None)
+        ):
+            rt_store.schedule_runtime_state_save()
 
     if not (coord.hass and coord.notify_enabled):
         return

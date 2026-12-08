@@ -40,6 +40,7 @@ from .coordinator_dispatch import (
     process_coordinator_trigger_event,
     record_coordinator_timeline_snapshot,
     resolve_global_llm_defaults,
+    seed_coordinator_from_hmm_state,
     sync_coordinator_evidence,
 )
 from .coordinator_helpers import (
@@ -224,6 +225,7 @@ class RoomPresenceCoordinator:
             datetime.timedelta(seconds=1),
         )
         self._unsub_trackers.append(unsub_tick)
+        seed_coordinator_from_hmm_state(self)
         self.async_refresh_all_states()
 
     def _unsubscribe_trackers(self) -> None:

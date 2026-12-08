@@ -16,6 +16,7 @@ from .const import (
     CONF_LLM_MODEL,
     CONF_LLM_PROVIDER_TYPE,
     CONF_ROOM_NAME,
+    DATA_STORE,
     DOMAIN,
     EVENT_PRESENCE_EXPLANATION,
     PANEL_REGISTERED,
@@ -444,6 +445,20 @@ async def async_setup_entry(hass: Any, entry: Any) -> bool:
     """Set up Presence Detection Designer from a config entry."""
     hass.data.setdefault(DOMAIN, {})
     store = await async_get_store(hass)
+    if (
+        not hass.data[DOMAIN].get("_stop_listener_registered")
+        and hasattr(hass, "bus")
+        and hasattr(hass.bus, "async_listen_once")
+    ):
+
+        async def _async_persist_runtime_on_stop(_event: Any) -> None:
+            try:
+                await store.async_save_runtime_state()
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Failed to persist PDD runtime state on stop: %s", err)
+
+        hass.bus.async_listen_once("homeassistant_stop", _async_persist_runtime_on_stop)
+        hass.data[DOMAIN]["_stop_listener_registered"] = True
     await _async_ensure_panel_and_views(hass)
 
     config_data = {**entry.data, **entry.options}
@@ -501,6 +516,13 @@ async def async_update_options(hass: Any, entry: Any) -> None:
 
 async def async_unload_entry(hass: Any, entry: Any) -> bool:
     """Unload a config entry."""
+    store = hass.data.get(DOMAIN, {}).get(DATA_STORE)
+    if store is not None and callable(getattr(store, "async_save_runtime_state", None)):
+        try:
+            await store.async_save_runtime_state()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Failed to persist PDD runtime state on unload: %s", err)
+
     coordinator: RoomPresenceCoordinator | None = hass.data[DOMAIN].pop(entry.entry_id, None)
     if coordinator:
         coordinator.async_unload()
