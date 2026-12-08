@@ -398,7 +398,7 @@ class HouseHMMEngine:
                 key = (f"__cam__{r}", r)
                 if self._applied_sec_bucket.get(key) != sec_bucket:
                     self._applied_sec_bucket[key] = sec_bucket
-                    gain = cam_llr if best_age <= 2.0 else 0.35 * cam_llr
+                    gain = cam_llr if best_age <= 2.5 else 0.35 * cam_llr
                     adj_boost = (
                         0.45
                         if any(
