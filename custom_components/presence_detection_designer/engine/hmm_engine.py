@@ -220,6 +220,7 @@ class HouseHMMEngine:
         fresh_human_room: dict[str, bool] = {r: False for r in rooms}
         cam_active_room: dict[str, bool] = {r: False for r in rooms}
         edge_vision_active_room: dict[str, bool] = {r: False for r in rooms}
+        pir_active_room: dict[str, bool] = {r: False for r in rooms}
         sustained_room: dict[str, bool] = {r: False for r in rooms}
         bounded_sealed: dict[str, bool] = {r: False for r in rooms}
         active_drivers: dict[str, list[str]] = {r: [] for r in rooms}
@@ -300,7 +301,7 @@ class HouseHMMEngine:
                     fresh_human_room[r] = True
                     self.last_fresh_trigger_ts[r] = now_ts
 
-            # HMM-06: Tier-2 Edge Vision (whole-frame Tapo/ONVIF person or motion detection)
+            # HMM-06: Tier-2 Edge Vision (Tapo/ONVIF person_detection treated with PIR-like semantics)
             active_evs = [ev for ev in topo.room_edge_vision[r] if states.get(ev.entity_id) == "on"]
             if active_evs:
                 pet_here_ev = self._is_pet_active(r, now_ts, window_sec=18.0)
@@ -308,45 +309,49 @@ class HouseHMMEngine:
                     ev
                     for ev in active_evs
                     if not (shade_settling and not self.occupied[r] and not has_corrob)
-                    and not (pet_here_ev and not ev.is_person_detector and not cam_active_room[r])
+                    and not (pet_here_ev and not cam_active_room[r])
                 ]
                 if usable_evs:
+                    nb_active_ev = any(
+                        self.occupied[nb] or (now_ts - self.last_fresh_trigger_ts[nb]) <= 20.0
+                        for nb in topo.connected_rooms[r]
+                    )
                     ev_corrob = (
                         self.occupied[r]
                         or cam_active_room[r]
-                        or has_pir_on
                         or has_door_recent
-                        or p_ekf_r >= EKF_WEAK_THRESHOLD
+                        or nb_active_ev
+                        or (ekf_init and p_ekf_r >= EKF_WEAK_THRESHOLD)
+                        or guest_mode_enabled
                     )
-                    # Whole-frame spilling cameras cannot solo-trigger a vacant room.
-                    allowed_evs = [ev for ev in usable_evs if not ev.has_spillover or ev_corrob]
-                    if allowed_evs:
+                    # Tier-2 Tapo person_detection behaves like a weak corroborated PIR:
+                    # it never solo-triggers a vacant room, never overrides Frigate pet
+                    # suppression, and never emits fresh_human_room handoffs.
+                    if ev_corrob:
                         edge_vision_active_room[r] = True
-                        self.last_human_phys_ts[r] = now_ts
-                        active_drivers[r].append(f"edge_cam:{allowed_evs[0].entity_id}")
-                        ev_age = min(self._rise_age(ev.entity_id, now_ts) for ev in allowed_evs)
-                        ev_key = (f"__edge_cam__{r}", r)
-                        if (
-                            not cam_active_room[r]
-                            and self._applied_sec_bucket.get(ev_key) != sec_bucket
-                        ):
-                            self._applied_sec_bucket[ev_key] = sec_bucket
-                            ev_gain = (0.50 if ev_age <= 2.0 else 0.20) * cam_llr
-                            if not allowed_evs[0].has_spillover and ev_age <= 2.0:
-                                self.log_odds[r] = max(self.log_odds[r], _L_PRIOR)
-                            self.log_odds[r] += ev_gain
-                        if not allowed_evs[0].has_spillover and ev_age <= 1.0:
-                            fresh_human_room[r] = True
-                            self.last_fresh_trigger_ts[r] = now_ts
+                        ev_age = min(self._rise_age(ev.entity_id, now_ts) for ev in usable_evs)
+                        active_drivers[r].append(f"edge_cam:{usable_evs[0].entity_id}")
+                        if ev_age <= 25.0:
+                            self.last_human_phys_ts[r] = now_ts
+                            ev_key = (f"__edge_cam__{r}", r)
+                            if (
+                                not cam_active_room[r]
+                                and self._applied_sec_bucket.get(ev_key) != sec_bucket
+                            ):
+                                self._applied_sec_bucket[ev_key] = sec_bucket
+                                w_ev = math.exp(-ev_age / pir_tau)
+                                ev_atten = (
+                                    max(0.05, 1.0 - spill_disc)
+                                    if usable_evs[0].has_spillover
+                                    else 1.0
+                                )
+                                self.log_odds[r] += 0.55 * pir_llr * w_ev * ev_atten
 
         # 2) Fast PIR likelihoods (exponential latch decay, pet & spillover conditioning)
         for r in rooms:
             p_ekf_r, _ = ekf_probs[r]
             for pir in topo.room_fast_pirs[r]:
                 if states.get(pir.entity_id) != "on":
-                    continue
-                age = self._rise_age(pir.entity_id, now_ts)
-                if age > 25.0:
                     continue
                 pet_here = self._is_pet_active(
                     r, now_ts, window_sec=18.0, pir_entity_id=pir.entity_id
@@ -359,6 +364,12 @@ class HouseHMMEngine:
                 if not pir.is_pet_immune and pet_here and not cam_active_room[r]:
                     continue
 
+                age = self._rise_age(pir.entity_id, now_ts)
+                if age <= 90.0:
+                    pir_active_room[r] = True
+                if age > 25.0:
+                    continue
+
                 nb_active = any(
                     self.occupied[nb] or (now_ts - self.last_fresh_trigger_ts[nb]) <= 20.0
                     for nb in topo.connected_rooms[r]
@@ -367,13 +378,21 @@ class HouseHMMEngine:
                 door_recent = self._is_door_opened_recently(r, now_ts, now_ts - 15.0) and (
                     ekf_init or not self._is_any_open_plan_pet_active(now_ts, window_sec=12.0)
                 )
+                cameraless_self_corrob = (
+                    not topo.room_camera_subzones[r]
+                    and not pet_here
+                    and (
+                        topo.is_bounded_room.get(r, False)
+                        or (now_ts - self.last_human_phys_ts[r]) <= 180.0
+                    )
+                )
                 pir_corroborated = (
                     self.occupied[r]
                     or cam_active_room[r]
-                    or edge_vision_active_room[r]
                     or nb_active
                     or ekf_room_ok
                     or door_recent
+                    or cameraless_self_corrob
                     or guest_mode_enabled
                 )
                 if not pir_corroborated:
@@ -385,13 +404,13 @@ class HouseHMMEngine:
                 spills = topo.pir_spillover.get(pir.entity_id, {})
                 dead_end_walkby = (
                     not self.occupied[r]
-                    and r not in TRANSIT_ROOMS
+                    and r not in topo.transit_rooms
                     and topo.room_is_dead_end.get(r, False)
                     and not topo.room_has_high_value_sensor.get(r, True)
                     and bool(spills)
                     and any(
                         sp_room in topo.connected_rooms.get(r, ())
-                        and sp_room in TRANSIT_ROOMS
+                        and sp_room in topo.transit_rooms
                         and (
                             (now_ts - self.last_fresh_trigger_ts.get(sp_room, -1e9)) <= 8.0
                             or self.occupied.get(sp_room, False)
@@ -416,7 +435,7 @@ class HouseHMMEngine:
                             or self.occupied.get(sp_room, False)
                             or (
                                 not is_open_plan
-                                and sp_room in TRANSIT_ROOMS
+                                and sp_room in topo.transit_rooms
                                 and any(
                                     (now_ts - self.last_fresh_trigger_ts.get(nb, -1e9)) <= 15.0
                                     for nb in topo.connected_rooms.get(sp_room, ())
@@ -473,7 +492,8 @@ class HouseHMMEngine:
                     for dr in drooms:
                         if dr in self.log_odds:
                             is_entry_door_room = (
-                                topo.is_bounded_room.get(dr, False) or dr in EXTERIOR_ENTRY_ROOMS
+                                topo.is_bounded_room.get(dr, False)
+                                or dr in topo.exterior_entry_rooms
                             )
                             key = (deid, dr)
                             if self._applied_sec_bucket.get(key) != sec_bucket:
@@ -496,11 +516,11 @@ class HouseHMMEngine:
             sust = sustained_room[r]
 
             h = base_hazard
-            if r in TRANSIT_ROOMS:
+            if r in topo.transit_rooms:
                 h *= transit_mult
-            elif r in SLEEP_ROOMS or r in BATH_ROOMS:
+            elif r in topo.sleep_rooms or r in topo.bath_rooms:
                 h *= 0.65
-            elif r in EXTERIOR_ENTRY_ROOMS and not self.occupied[r]:
+            elif r in topo.exterior_entry_rooms and not self.occupied[r]:
                 h *= 0.9
 
             ecobee_on = any(states.get(eid) == "on" for eid in topo.room_ecobee_motion[r]) or any(
@@ -508,8 +528,8 @@ class HouseHMMEngine:
             )
             max_ekf_hold = float(
                 p.get(
-                    "max_ekf_sleep_hold_sec" if r in SLEEP_ROOMS else "max_ekf_hold_sec",
-                    28800.0 if r in SLEEP_ROOMS else 1800.0,
+                    "max_ekf_sleep_hold_sec" if r in topo.sleep_rooms else "max_ekf_hold_sec",
+                    28800.0 if r in topo.sleep_rooms else 1800.0,
                 )
             )
             ekf_hold_within_ttl = (now_ts - self.last_human_phys_ts[r]) <= max_ekf_hold
@@ -524,7 +544,7 @@ class HouseHMMEngine:
             )
             ekf_stationary_hold = (
                 self.occupied[r]
-                and r not in TRANSIT_ROOMS
+                and r not in topo.transit_rooms
                 and p_ekf_r >= EKF_LOCKED_THRESHOLD
                 and ekf_conf >= 0.30
                 and not other_room_active
@@ -543,16 +563,24 @@ class HouseHMMEngine:
             dead_end_hold = (
                 self.occupied[r]
                 and topo.room_is_dead_end.get(r, False)
-                and r in BATH_ROOMS
+                and r in topo.bath_rooms
                 and not dead_end_exit_active
                 and (now_ts - self.last_human_phys_ts[r]) <= 2700.0
             )
             if dead_end_hold:
                 active_drivers[r].append("dead_end_hold")
+            cov_pct = float(topo.room_coverage.get(r, {}).get("max_coverage_pct", 0.0))
+            pir_latched_hold = (
+                self.occupied[r]
+                and r not in topo.transit_rooms
+                and pir_active_room[r]
+                and not (cov_pct > 0.0 and self._is_camera_clear(r, states))
+            )
             if (
                 sust
                 or ekf_stationary_hold
                 or dead_end_hold
+                or pir_latched_hold
                 or (self.occupied[r] and ekf_confirming and ecobee_on)
             ):
                 h *= sustain_mult
@@ -564,12 +592,11 @@ class HouseHMMEngine:
                 cur_l += (0.08 if eco_m_on else 0.025) * dt
                 active_drivers[r].append("ecobee_sustain")
 
-            cov_pct = float(topo.room_coverage.get(r, {}).get("max_coverage_pct", 0.0))
             if cov_pct > 0.0 and self._is_camera_clear(r, states) and cur_l > _L_PRIOR:
                 neg_mult = 1.0
                 if sust or ekf_stationary_hold or dead_end_hold or (ekf_confirming and ecobee_on):
                     neg_mult = 0.08
-                elif ekf_confirming and r not in TRANSIT_ROOMS and not other_room_active:
+                elif ekf_confirming and r not in topo.transit_rooms and not other_room_active:
                     neg_mult = 0.35
                 cur_l -= clear_decay * (cov_pct / 100.0) * neg_mult * dt
 

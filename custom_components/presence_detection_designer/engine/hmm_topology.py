@@ -35,12 +35,18 @@ from .sensor_reliability import (
     is_camera_entity,
 )
 
-TRANSIT_ROOMS: frozenset[str] = frozenset(
-    {"Front Entry", "Upstairs Hallway & Stairs", "Laundry Room"}
-)
+TRANSIT_ROOMS: frozenset[str] = frozenset({"Front Entry", "Upstairs Hallway & Stairs"})
 SLEEP_ROOMS: frozenset[str] = frozenset({"Master Bedroom", "Bedroom", "Kids Room", "Guest Room"})
 BATH_ROOMS: frozenset[str] = frozenset({"Master Bathroom", "Hallway Bathroom"})
 EXTERIOR_ENTRY_ROOMS: frozenset[str] = frozenset({"Garage", "Front Entry", "Kitchen"})
+
+_PIXEL_MOTION_TOKENS: tuple[str, ...] = ("cell_motion", "motion_alarm")
+
+
+def _is_pixel_motion_entity(entity_id: str) -> bool:
+    """Return True for raw camera pixel-diff sensors (e.g., Tapo cell_motion_detection)."""
+    low = entity_id.lower()
+    return any(tok in low for tok in _PIXEL_MOTION_TOKENS)
 
 
 _L_MIN = -4.8
@@ -276,6 +282,7 @@ class HouseTopologyModel:
         }
 
         self.is_bounded_room: dict[str, bool] = {}
+        self.room_role: dict[str, str] = {}
         for r in self.tracked_rooms:
             cfg = self.room_configs.get(r, {})
             mode_val = str(cfg.get("mode", "auto")).lower()
@@ -285,6 +292,39 @@ class HouseTopologyModel:
                 self.is_bounded_room[r] = False
             else:
                 self.is_bounded_room[r] = bool(cfg.get("boundary_entities"))
+
+            explicit_role = str(cfg.get("room_role", "") or "").strip().lower()
+            if explicit_role in ("transit", "sleep", "bath", "exterior_entry", "standard"):
+                self.room_role[r] = explicit_role
+            elif r in TRANSIT_ROOMS:
+                self.room_role[r] = "transit"
+            elif r in SLEEP_ROOMS:
+                self.room_role[r] = "sleep"
+            elif r in BATH_ROOMS:
+                self.room_role[r] = "bath"
+            elif r in EXTERIOR_ENTRY_ROOMS:
+                self.room_role[r] = "exterior_entry"
+            else:
+                self.room_role[r] = "standard"
+
+        self.transit_rooms: frozenset[str] = frozenset(
+            r for r, role in self.room_role.items() if role == "transit"
+        )
+        self.sleep_rooms: frozenset[str] = frozenset(
+            r for r, role in self.room_role.items() if role == "sleep"
+        )
+        self.bath_rooms: frozenset[str] = frozenset(
+            r for r, role in self.room_role.items() if role == "bath"
+        )
+        self.exterior_entry_rooms: frozenset[str] = frozenset(
+            r
+            for r in self.tracked_rooms
+            if self.room_role[r] == "exterior_entry"
+            or (
+                not str(self.room_configs.get(r, {}).get("room_role", "") or "").strip()
+                and r in EXTERIOR_ENTRY_ROOMS
+            )
+        )
 
         compiled = compile_floorplan_topology(floorplan)
         self.room_coverage: dict[str, dict[str, Any]] = compiled.get("room_coverage", {})
@@ -317,9 +357,16 @@ class HouseTopologyModel:
                 cam.get("detection_entities") or []
             ):
                 ev_eid = str(ev_raw).strip()
-                if not ev_eid or host not in self.tracked_set or ev_eid in seen_edge_eids[host]:
+                if (
+                    not ev_eid
+                    or host not in self.tracked_set
+                    or ev_eid in seen_edge_eids[host]
+                    or _is_pixel_motion_entity(ev_eid)
+                ):
                     continue
                 low_ev = ev_eid.lower()
+                if not ("person" in low_ev or "people" in low_ev):
+                    continue
                 self.room_edge_vision[host].append(
                     EdgeVisionBinding(
                         entity_id=ev_eid,
@@ -327,7 +374,7 @@ class HouseTopologyModel:
                         camera_id=cam_id,
                         floor=fl,
                         has_spillover=cam_has_spill,
-                        is_person_detector=("person" in low_ev or "people" in low_ev),
+                        is_person_detector=True,
                     )
                 )
                 seen_edge_eids[host].add(ev_eid)
@@ -357,9 +404,11 @@ class HouseTopologyModel:
                 continue
             for ev_raw in cfg.get("edge_vision_entities") or []:
                 ev_eid = str(ev_raw).strip()
-                if not ev_eid or ev_eid in seen_edge_eids[r]:
+                if not ev_eid or ev_eid in seen_edge_eids[r] or _is_pixel_motion_entity(ev_eid):
                     continue
                 low_ev = ev_eid.lower()
+                if not ("person" in low_ev or "people" in low_ev):
+                    continue
                 self.room_edge_vision[r].append(
                     EdgeVisionBinding(
                         entity_id=ev_eid,
@@ -367,7 +416,7 @@ class HouseTopologyModel:
                         camera_id=ev_eid,
                         floor=self.room_floor.get(r, "main"),
                         has_spillover=bool(self.room_coverage.get(r, {}).get("spillover_cameras")),
-                        is_person_detector=("person" in low_ev or "people" in low_ev),
+                        is_person_detector=True,
                     )
                 )
                 seen_edge_eids[r].add(ev_eid)
@@ -376,10 +425,9 @@ class HouseTopologyModel:
                 if not eid_s or eid_s in seen_cam_eids[r] or eid_s in seen_edge_eids[r]:
                     continue
                 low_eid = eid_s.lower()
-                if any(
-                    tok in low_eid
-                    for tok in ("person_detection", "people_detection", "cell_motion_detection")
-                ):
+                if _is_pixel_motion_entity(eid_s):
+                    continue
+                if any(tok in low_eid for tok in ("person_detection", "people_detection")):
                     self.room_edge_vision[r].append(
                         EdgeVisionBinding(
                             entity_id=eid_s,
@@ -389,7 +437,7 @@ class HouseTopologyModel:
                             has_spillover=bool(
                                 self.room_coverage.get(r, {}).get("spillover_cameras")
                             ),
-                            is_person_detector=("person" in low_eid or "people" in low_eid),
+                            is_person_detector=True,
                         )
                     )
                     seen_edge_eids[r].add(eid_s)
@@ -485,7 +533,9 @@ class HouseTopologyModel:
                 if (
                     not eid_s
                     or eid_s in seen_cam_eids[r]
+                    or eid_s in seen_edge_eids[r]
                     or eid_s in seen_pir_eids[r]
+                    or _is_pixel_motion_entity(eid_s)
                     or eid_s in ECOBEE_MOTION_ENTITIES
                     or eid_s in BATTERY_CAMERA_PIR_ENTITIES
                 ):
