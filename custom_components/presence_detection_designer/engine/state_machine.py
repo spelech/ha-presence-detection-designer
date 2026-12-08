@@ -485,3 +485,7 @@ class RoomPresenceStateMachine:
     def build_natural_language_explanation(self) -> str:
         """Build a plain-English summary of current occupancy state and recent transitions."""
         return format_state_machine_explanation(self)
+
+    def get_natural_language_explanation(self) -> str:
+        """Backwards-compatible alias for build_natural_language_explanation."""
+        return self.build_natural_language_explanation()
