@@ -317,7 +317,13 @@ class HouseTopologyModel:
             r for r, role in self.room_role.items() if role == "bath"
         )
         self.exterior_entry_rooms: frozenset[str] = frozenset(
-            r for r, role in self.room_role.items() if role == "exterior_entry"
+            r
+            for r in self.tracked_rooms
+            if self.room_role[r] == "exterior_entry"
+            or (
+                not str(self.room_configs.get(r, {}).get("room_role", "") or "").strip()
+                and r in EXTERIOR_ENTRY_ROOMS
+            )
         )
 
         compiled = compile_floorplan_topology(floorplan)
@@ -527,7 +533,9 @@ class HouseTopologyModel:
                 if (
                     not eid_s
                     or eid_s in seen_cam_eids[r]
+                    or eid_s in seen_edge_eids[r]
                     or eid_s in seen_pir_eids[r]
+                    or _is_pixel_motion_entity(eid_s)
                     or eid_s in ECOBEE_MOTION_ENTITIES
                     or eid_s in BATTERY_CAMERA_PIR_ENTITIES
                 ):

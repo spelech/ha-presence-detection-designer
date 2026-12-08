@@ -319,7 +319,6 @@ class HouseHMMEngine:
                     ev_corrob = (
                         self.occupied[r]
                         or cam_active_room[r]
-                        or (has_pir_on and not pet_here_ev)
                         or has_door_recent
                         or nb_active_ev
                         or (ekf_init and p_ekf_r >= EKF_WEAK_THRESHOLD)
@@ -341,7 +340,11 @@ class HouseHMMEngine:
                             ):
                                 self._applied_sec_bucket[ev_key] = sec_bucket
                                 w_ev = math.exp(-ev_age / pir_tau)
-                                ev_atten = spill_disc if usable_evs[0].has_spillover else 1.0
+                                ev_atten = (
+                                    max(0.05, 1.0 - spill_disc)
+                                    if usable_evs[0].has_spillover
+                                    else 1.0
+                                )
                                 self.log_odds[r] += 0.55 * pir_llr * w_ev * ev_atten
 
         # 2) Fast PIR likelihoods (exponential latch decay, pet & spillover conditioning)
@@ -361,8 +364,9 @@ class HouseHMMEngine:
                 if not pir.is_pet_immune and pet_here and not cam_active_room[r]:
                     continue
 
-                pir_active_room[r] = True
                 age = self._rise_age(pir.entity_id, now_ts)
+                if age <= 90.0:
+                    pir_active_room[r] = True
                 if age > 25.0:
                     continue
 
@@ -488,7 +492,8 @@ class HouseHMMEngine:
                     for dr in drooms:
                         if dr in self.log_odds:
                             is_entry_door_room = (
-                                topo.is_bounded_room.get(dr, False) or dr in EXTERIOR_ENTRY_ROOMS
+                                topo.is_bounded_room.get(dr, False)
+                                or dr in topo.exterior_entry_rooms
                             )
                             key = (deid, dr)
                             if self._applied_sec_bucket.get(key) != sec_bucket:
@@ -567,6 +572,7 @@ class HouseHMMEngine:
             cov_pct = float(topo.room_coverage.get(r, {}).get("max_coverage_pct", 0.0))
             pir_latched_hold = (
                 self.occupied[r]
+                and r not in topo.transit_rooms
                 and pir_active_room[r]
                 and not (cov_pct > 0.0 and self._is_camera_clear(r, states))
             )

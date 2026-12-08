@@ -269,13 +269,14 @@ def test_hmm06_tier2_edge_vision_pir_semantics_pet_suppression_and_vlm_escalatio
     assert snaps["Storage Room"].is_occupied is False
     assert snaps["Storage Room"].edge_vision_active is False
 
-    # 2) No circular unlock: Tapo person_detection + uncorroborated cold PIR stays vacant
+    # 2) No circular unlock: Tapo person_detection + uncorroborated cold PIR stays vacant & silent
     states = {
         "binary_sensor.family_room_camera_person_detection": "on",
         "binary_sensor.family_room_motion_occupancy": "on",
     }
     ts, snaps = _step_seconds(engine, states, ts, 3)
     assert snaps["Family Room"].is_occupied is False
+    assert snaps["Family Room"].edge_vision_active is False
 
     # 3) With legitimate corroboration (active neighbor Kitchen), fresh PIR + Tapo enters & confirms
     ts, _ = _step_seconds(engine, {}, ts, 2)
@@ -353,3 +354,35 @@ def test_hmm07_laundry_room_not_transit_holds_while_pir_latched_and_retriggers()
     states["binary_sensor.laundry_room_ring_motion"] = "on"
     ts, snaps = _step_seconds(engine, states, ts, 2)
     assert snaps["Laundry Room"].is_occupied is True
+
+    # 4) Stuck-on PIR (>90s latch cap) does NOT hold Laundry Room indefinitely
+    ts, snaps = _step_seconds(engine, states, ts, 160)
+    assert snaps["Laundry Room"].is_occupied is False
+
+    # 5) Transit rooms (Upstairs Hallway & Stairs) do NOT get pir_latched_hold
+    engine_tr = HouseHMMEngine(topology=topo)
+    engine_tr.occupied["Master Bedroom"] = True
+    engine_tr.log_odds["Master Bedroom"] = 2.5
+    engine_tr.last_fresh_trigger_ts["Master Bedroom"] = 8000.0
+    tr_states = {"binary_sensor.upstairs_hallway_motion_occupancy": "on"}
+    ts_tr, snaps_tr = _step_seconds(engine_tr, tr_states, 8000.0, 2)
+    assert snaps_tr["Upstairs Hallway & Stairs"].is_occupied is True
+    ts_tr, snaps_tr = _step_seconds(engine_tr, tr_states, ts_tr, 40)
+    assert snaps_tr["Upstairs Hallway & Stairs"].is_occupied is False
+
+    # 6) Front Entry retains both transit_rooms and exterior_entry_rooms; Tapo in trigger_entities never leaks to fast PIRs
+    assert "Front Entry" in topo.transit_rooms
+    assert "Front Entry" in topo.exterior_entry_rooms
+    cfgs_leak = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
+    cfgs_leak["Master Bedroom"]["trigger_entities"] = list(
+        cfgs_leak["Master Bedroom"].get("trigger_entities", [])
+    ) + [
+        "binary_sensor.master_bedroom_cell_motion_detection",
+        "binary_sensor.master_bedroom_motion_alarm",
+        "binary_sensor.master_bedroom_person_detection",
+    ]
+    topo_leak = HouseTopologyModel(fp, cfgs_leak)
+    fast_ids = {p.entity_id for p in topo_leak.room_fast_pirs["Master Bedroom"]}
+    assert "binary_sensor.master_bedroom_cell_motion_detection" not in fast_ids
+    assert "binary_sensor.master_bedroom_motion_alarm" not in fast_ids
+    assert "binary_sensor.master_bedroom_person_detection" not in fast_ids
