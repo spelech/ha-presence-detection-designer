@@ -1,8 +1,19 @@
 // Room Editor: Setup tab (Room identity, area assignment, connections, and boundaries).
 
 export function renderRoomSetupTab(panel, {
-  selRoom, cfg, rooms, areas, entities, entityNameMap, connectedRooms, boundaries, hasDoorSeal, timeoutSec, timeoutMinText,
+  selRoom, cfg, rooms, areas, entities, entityNameMap, connectedRooms, boundaries, hasDoorSeal, timeoutSec, timeoutMinText, isAdv,
 }) {
+  const roleProfiles = (panel._overview && panel._overview.room_role_profiles) || {
+    standard: { label: "Standard Room", description: "Living areas, offices, kitchens, dining rooms, and general-purpose spaces." },
+    sleep: { label: "Sleep / Bedroom", description: "Bedrooms and nurseries where blankets or darkness can hide occupants from cameras." },
+    bath: { label: "Bathroom", description: "Bathrooms with shower/tub blind spots; holds dead-end rooms until exit is detected." },
+    transit: { label: "Transit / Hallway", description: "Hallways, stairs, and pass-through foyers that clear rapidly after brief movement." },
+    exterior_entry: { label: "Exterior Entry", description: "Garages, mudrooms, and entryways where exterior door openings trigger immediate occupancy." },
+  };
+  const currentRole = String(cfg.room_role || selRoom.room_role || "standard").toLowerCase();
+  const activeRoleMeta = roleProfiles[currentRole] || roleProfiles.standard;
+  const petEntities = Array.isArray(cfg.pet_entities) ? cfg.pet_entities : [];
+  const shadeEntities = Array.isArray(cfg.shade_entities) ? cfg.shade_entities : [];
   return `
   <!-- Card: Room Identity & Area Assignment -->
   <div class="ha-card">
@@ -32,6 +43,27 @@ export function renderRoomSetupTab(panel, {
                   `<option value="${panel._escape(a.id)}" ${
                     cfg.area_id === a.id ? "selected" : ""
                   }>${panel._escape(a.name)}</option>`
+              )
+              .join("")}
+          </select>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">Room Role</div>
+          <div class="setting-help" id="cfg-room-role-desc">
+            ${panel._escape(activeRoleMeta?.description || "Select the behavioral profile for this room.")}
+          </div>
+        </div>
+        <div style="min-width:220px;">
+          <select class="select" id="cfg-room-role">
+            ${Object.entries(roleProfiles)
+              .map(
+                ([roleKey, meta]) =>
+                  `<option value="${panel._escape(roleKey)}" ${
+                    currentRole === roleKey ? "selected" : ""
+                  }>${panel._escape(meta.label || roleKey)}</option>`
               )
               .join("")}
           </select>
@@ -258,6 +290,76 @@ export function renderRoomSetupTab(panel, {
           </div>`
             : ""
         }
+      </div>
+    </div>
+  </div>
+
+  <!-- Card: Pet & Shade Exclusions -->
+  <div class="ha-card">
+    <div class="card-head">
+      <div>
+        <h3 class="card-title">Pet &amp; Shade Exclusions</h3>
+        <div class="card-desc">
+          Bind per-room pet detection sensors and motorized shades so pets and moving blinds never trigger false occupancy.
+        </div>
+      </div>
+    </div>
+
+    <div class="list-divider">
+      <div class="setting-row" style="align-items:flex-start;flex-direction:column;">
+        <div>
+          <div class="setting-label">Pet detection entities</div>
+          <div class="setting-help">
+            Binary sensors (e.g. Frigate dog/cat occupancy) that suppress non-pet-immune PIR triggers in this room and its open-passage group.
+          </div>
+        </div>
+        <div class="chip-row" style="margin-top:8px;">
+          ${
+            petEntities.length === 0
+              ? `<span style="font-size:13px;color:var(--ha-muted);">No pet detectors bound.</span>`
+              : petEntities
+                  .map(
+                    (eid, i) => `
+                  <span class="ha-chip">
+                    <span>${panel._escape(entityNameMap[eid] || eid)}</span>
+                    <button class="del-pet-entity" data-idx="${i}" title="Remove ${panel._escape(eid)}">×</button>
+                  </span>`
+                  )
+                  .join("")
+          }
+        </div>
+        <div style="display:flex;gap:8px;max-width:420px;margin-top:8px;">
+          <input type="text" class="input" id="add-pet-entity-input" list="pdd-all-entities" placeholder="binary_sensor.room_dog_occupancy" />
+          <button class="btn btn-sm" id="btn-add-pet-entity">Add Pet Sensor</button>
+        </div>
+      </div>
+
+      <div class="setting-row" style="align-items:flex-start;flex-direction:column;">
+        <div>
+          <div class="setting-label">Motorized shade / cover entities</div>
+          <div class="setting-help">
+            Covers whose movement activates a 180s visual settling window so shifting shadows do not trigger uncorroborated camera hits.
+          </div>
+        </div>
+        <div class="chip-row" style="margin-top:8px;">
+          ${
+            shadeEntities.length === 0
+              ? `<span style="font-size:13px;color:var(--ha-muted);">No shades bound.</span>`
+              : shadeEntities
+                  .map(
+                    (eid, i) => `
+                  <span class="ha-chip">
+                    <span>${panel._escape(entityNameMap[eid] || eid)}</span>
+                    <button class="del-shade-entity" data-idx="${i}" title="Remove ${panel._escape(eid)}">×</button>
+                  </span>`
+                  )
+                  .join("")
+          }
+        </div>
+        <div style="display:flex;gap:8px;max-width:420px;margin-top:8px;">
+          <input type="text" class="input" id="add-shade-entity-input" list="pdd-all-entities" placeholder="cover.room_shades" />
+          <button class="btn btn-sm" id="btn-add-shade-entity">Add Shade</button>
+        </div>
       </div>
     </div>
   </div>

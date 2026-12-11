@@ -265,13 +265,42 @@ def update_house_ekf_from_hass(
                 cy = float(sz.get("y", 0.0)) + float(sz.get("height", 0.0)) / 2.0
                 cam_hits.append((cfl, cx, cy))
 
-    from .spatial_catalog import ROOM_DOG_OCCUPANCY_ENTITIES
     from .spatial_topology import compute_pir_spillover_matrix
+
+    # Collect per-room pet detectors from floorplan rooms/sensors and room configs
+    pet_entities_by_room: dict[str, set[str]] = {}
+    open_plan_rooms: set[str] = set()
+    for r_box in fp.get("rooms") or []:
+        if not isinstance(r_box, dict) or not r_box.get("name"):
+            continue
+        rn = str(r_box["name"])
+        for pe in r_box.get("pet_entities") or []:
+            if pe:
+                pet_entities_by_room.setdefault(rn, set()).add(str(pe))
+        for ew in r_box.get("entryways") or []:
+            if isinstance(ew, dict) and str(ew.get("type") or "").lower() == "open_passage":
+                open_plan_rooms.add(rn)
+                if ew.get("target_room"):
+                    open_plan_rooms.add(str(ew["target_room"]))
+    for conn in fp.get("connections") or []:
+        if isinstance(conn, dict) and str(conn.get("type") or "").lower() == "open_passage":
+            a = str(conn.get("from_room") or conn.get("from") or "")
+            b = str(conn.get("to_room") or conn.get("to") or "")
+            if a:
+                open_plan_rooms.add(a)
+            if b:
+                open_plan_rooms.add(b)
+    for sen in fp.get("sensors") or []:
+        if isinstance(sen, dict) and sen.get("sensor_type") == "pet_detector":
+            hr = str(sen.get("host_room") or "")
+            seid = str(sen.get("entity_id") or "")
+            if hr and seid:
+                pet_entities_by_room.setdefault(hr, set()).add(seid)
 
     pet_active_rooms = {
         r_name
-        for r_name, dog_eids in ROOM_DOG_OCCUPANCY_ENTITIES.items()
-        if any(_is_on(deid) for deid in dog_eids)
+        for r_name, pet_eids in pet_entities_by_room.items()
+        if any(_is_on(peid) for peid in pet_eids)
     }
     cam_active_rooms: set[str] = set()
     for cam in fp.get("cameras") or []:
@@ -302,7 +331,7 @@ def update_house_ekf_from_hass(
         eid = str(sen.get("entity_id") or sen.get("id") or "")
         if not eid or not _is_on(eid):
             continue
-        if host_r == "Kitchen" and pir_spill.get(eid):
+        if host_r in open_plan_rooms and pir_spill.get(eid):
             continue
         # Only fuse fresh PIR rising edges (<= 3s) so 15-30s hardware latches never pin EKF
         st_obj = states_obj.get(eid) if states_obj is not None else None
@@ -348,7 +377,11 @@ def update_house_ekf_from_hass(
             if tr_obj.initialized:
                 tr_obj.reset()
             continue
-        mapped_room = _normalize_ble_area_to_room(raw_area) if raw_area is not None else None
+        mapped_room = (
+            _normalize_ble_area_to_room(raw_area, known_rooms=room_to_floor.keys())
+            if raw_area is not None
+            else None
+        )
         area_floor = room_to_floor.get(mapped_room) if mapped_room else None
 
         if not ranges and not ekf_manager.get_tracker(eid_str).initialized:

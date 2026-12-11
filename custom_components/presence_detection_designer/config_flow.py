@@ -134,7 +134,10 @@ from .const import (
     CONF_LLM_MODEL,
     CONF_LLM_PROVIDER_TYPE,
     CONF_MODE,
+    CONF_PET_ENTITIES,
     CONF_ROOM_NAME,
+    CONF_ROOM_ROLE,
+    CONF_SHADE_ENTITIES,
     CONF_SUSTAINING_CONDITIONS,
     CONF_TRIGGER_ENTITIES,
     DEFAULT_BAYESIAN_PRIOR,
@@ -159,6 +162,14 @@ def _build_common_fields(curr: dict[str, Any], include_room_name: bool = False) 
     else:
         fields[vol.Optional(CONF_AREA_ID)] = selector.AreaSelector()
 
+    fields[vol.Optional(CONF_ROOM_ROLE, default=curr.get(CONF_ROOM_ROLE, "standard"))] = (
+        selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=["standard", "sleep", "bath", "transit", "exterior_entry"],
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        )
+    )
     fields[vol.Optional(CONF_MODE, default=curr.get(CONF_MODE, "open"))] = selector.SelectSelector(
         selector.SelectSelectorConfig(
             options=["auto", "bounded", "open"],
@@ -181,6 +192,20 @@ def _build_common_fields(curr: dict[str, Any], include_room_name: bool = False) 
     ] = selector.EntitySelector(
         selector.EntitySelectorConfig(domain="binary_sensor", multiple=True)
     )
+    fields[
+        vol.Optional(
+            CONF_PET_ENTITIES,
+            default=curr.get(CONF_PET_ENTITIES, []),
+        )
+    ] = selector.EntitySelector(
+        selector.EntitySelectorConfig(domain="binary_sensor", multiple=True)
+    )
+    fields[
+        vol.Optional(
+            CONF_SHADE_ENTITIES,
+            default=curr.get(CONF_SHADE_ENTITIES, []),
+        )
+    ] = selector.EntitySelector(selector.EntitySelectorConfig(domain="cover", multiple=True))
     fields[
         vol.Optional(
             CONF_SUSTAINING_CONDITIONS,

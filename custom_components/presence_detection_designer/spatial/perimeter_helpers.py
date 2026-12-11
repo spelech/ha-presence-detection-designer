@@ -189,13 +189,14 @@ def enforce_conservation_law(tracker: Any, newly_occupied_room: str | None = Non
 
 
 def has_active_pet_presence(tracker: Any) -> bool:
-    """Return True if any room coordinator or Frigate dog sensor currently detects a pet."""
+    """Return True if any room coordinator or configured pet sensor currently detects a pet."""
     hass = getattr(tracker, "hass", None)
     if not hass:
         return False
     from ..engine.coordinator_helpers import get_all_room_coordinators
-    from .spatial_catalog import ROOM_DOG_OCCUPANCY_ENTITIES
 
+    states_obj = getattr(hass, "states", None)
+    can_get = states_obj is not None and callable(getattr(states_obj, "get", None))
     for coord in get_all_room_coordinators(hass):
         sm = getattr(coord, "state_machine", None)
         snap = getattr(sm, "snapshot", None) if sm is not None else None
@@ -204,12 +205,10 @@ def has_active_pet_presence(tracker: Any) -> bool:
         sp = getattr(coord, "last_spatial_estimate", None)
         if isinstance(sp, dict) and bool(sp.get("pet_present", False)):
             return True
-
-    states_obj = getattr(hass, "states", None)
-    if states_obj is not None and callable(getattr(states_obj, "get", None)):
-        for dog_eids in ROOM_DOG_OCCUPANCY_ENTITIES.values():
-            for dog_eid in dog_eids:
-                st = states_obj.get(dog_eid)
+        if can_get:
+            cfg = getattr(coord, "config", None) or {}
+            for pet_eid in cfg.get("pet_entities") or ():
+                st = states_obj.get(str(pet_eid))
                 if st is not None and str(getattr(st, "state", "")).strip().lower() == "on":
                     return True
     return False

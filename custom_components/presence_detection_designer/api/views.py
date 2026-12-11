@@ -25,6 +25,7 @@ from ..engine.bayesian_engine import (
     parse_yaml_or_dict_to_config,
 )
 from ..engine.coordinator import RoomPresenceCoordinator, _safe_state_getter
+from ..engine.room_roles import serialize_room_role_profiles
 from ..llm.llm_verifier import LLMVerifier
 from ..spatial.spatial_topology import compile_floorplan_topology
 from ..store import async_get_store
@@ -168,6 +169,7 @@ class PDDOverviewView(HomeAssistantView):
                 "areas": areas,
                 "entities": entities,
                 "presets": build_presets_metadata(),
+                "room_role_profiles": serialize_room_role_profiles(),
                 "device_presets": store.get_device_presets(),
                 "floorplan": floorplan,
                 "compiled_topology": compiled_topology,

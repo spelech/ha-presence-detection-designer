@@ -30,6 +30,7 @@ from ..spatial.spatial_catalog import (
     SUNLIT_STATIC_SUBZONES,
     UNCOVERED_SUBREGION_LABELS,
     _normalize_ble_area_to_room,
+    infer_whole_frame_person_entity,
 )
 from ..spatial.spatial_topology import (
     DEFAULT_HOUSE_FLOORPLAN,
@@ -125,14 +126,43 @@ def evaluate_spatial_frame(
     pet_excluded_by_room: dict[str, list[str]] = {}
     active_dog_by_room: dict[str, list[str]] = {}
 
-    for dog_room, dog_eids in ROOM_DOG_OCCUPANCY_ENTITIES.items():
+    dog_entities_by_room: dict[str, list[str]] = {
+        k: list(v) for k, v in ROOM_DOG_OCCUPANCY_ENTITIES.items()
+    }
+    shade_entities_by_room: dict[str, list[str]] = {
+        k: list(v) for k, v in ROOM_SHADE_ENTITIES.items()
+    }
+    for r_box in rooms_list:
+        rn = str(r_box.get("name") or "")
+        if not rn:
+            continue
+        for pe in r_box.get("pet_entities") or ():
+            if pe and str(pe) not in dog_entities_by_room.get(rn, ()):
+                dog_entities_by_room.setdefault(rn, []).append(str(pe))
+        for se in r_box.get("shade_entities") or ():
+            if se and str(se) not in shade_entities_by_room.get(rn, ()):
+                shade_entities_by_room.setdefault(rn, []).append(str(se))
+    for sensor in sensors_list:
+        if not isinstance(sensor, dict):
+            continue
+        stype = str(sensor.get("sensor_type") or "").strip().lower()
+        seid = str(sensor.get("entity_id") or "").strip()
+        hr = str(sensor.get("host_room") or "").strip()
+        if not seid or not hr:
+            continue
+        if stype == "pet_detector" and seid not in dog_entities_by_room.get(hr, ()):
+            dog_entities_by_room.setdefault(hr, []).append(seid)
+        elif stype == "shade_cover" and seid not in shade_entities_by_room.get(hr, ()):
+            shade_entities_by_room.setdefault(hr, []).append(seid)
+
+    for dog_room, dog_eids in dog_entities_by_room.items():
         for dog_eid in dog_eids:
             if str(get_state(dog_eid) or "off").strip().lower() == "on":
                 active_dog_by_room.setdefault(dog_room, []).append(dog_eid)
 
     shades_open_by_room: dict[str, bool] = {}
     shades_moving_flag_by_room: dict[str, bool] = {}
-    for s_room, shade_eids in ROOM_SHADE_ENTITIES.items():
+    for s_room, shade_eids in shade_entities_by_room.items():
         room_open = False
         room_moving = False
         for sh_eid in shade_eids:
@@ -163,16 +193,31 @@ def evaluate_spatial_frame(
     prev_ble_states = dict(prev_frame.get("prev_ble_states", {})) if prev_frame else {}
     resident_a_pinned_rooms: set[str] = set()
 
-    for ble_eid in BLE_TRACKER_ENTITIES:
+    ble_trackers = list(BLE_TRACKER_ENTITIES)
+    for bt in fp.get("ble_trackers") or ():
+        if bt and str(bt) not in ble_trackers:
+            ble_trackers.append(str(bt))
+    primary_ble_set = set(PRIMARY_RESIDENT_BLE_ENTITIES) | {
+        str(bt) for bt in (fp.get("primary_ble_trackers") or ()) if bt
+    }
+
+    ble_aliases = (
+        fp.get("ble_area_aliases") if isinstance(fp.get("ble_area_aliases"), dict) else None
+    )
+    for ble_eid in ble_trackers:
         raw_area = get_state(ble_eid)
         if raw_area is not None:
             raw_ble_positions[ble_eid] = str(raw_area)
-        mapped_room = _normalize_ble_area_to_room(raw_area)
+        mapped_room = _normalize_ble_area_to_room(
+            raw_area,
+            known_rooms=rooms_by_name.keys(),
+            aliases=ble_aliases,
+        )
         if mapped_room:
             telemetry_ble_by_room.setdefault(mapped_room, []).append(ble_eid)
             if ble_decider_enabled:
                 active_ble_by_room.setdefault(mapped_room, []).append(ble_eid)
-                if ble_eid in PRIMARY_RESIDENT_BLE_ENTITIES:
+                if ble_eid in primary_ble_set:
                     resident_a_pinned_rooms.add(mapped_room)
                 if ble_eid not in active_positive_sensors:
                     active_positive_sensors.append(ble_eid)
@@ -204,7 +249,7 @@ def evaluate_spatial_frame(
             last_on = recent_entity_on_ts.get(corr_eid)
             if last_on is not None and (now_ts - last_on) <= win_sec:
                 return True
-        return any(b in PRIMARY_BLE_TRACKER_ENTITIES for b in active_ble_by_room.get(room_name, []))
+        return any(b in primary_ble_set for b in active_ble_by_room.get(room_name, []))
 
     def _has_non_camera_corroboration(room_name: str) -> bool:
         for sensor in sensors_list:
@@ -218,7 +263,7 @@ def evaluate_spatial_frame(
             last_on = recent_entity_on_ts.get(s_eid)
             if last_on is not None and (now_ts - last_on) <= 180.0:
                 return True
-        return any(b in PRIMARY_BLE_TRACKER_ENTITIES for b in active_ble_by_room.get(room_name, []))
+        return any(b in primary_ble_set for b in active_ble_by_room.get(room_name, []))
 
     clear_cameras_by_floor: dict[str, list[dict[str, Any]]] = {}
     clear_camera_ids: set[str] = set()
@@ -229,7 +274,7 @@ def evaluate_spatial_frame(
         cam_id = str(cam.get("id", ""))
         cam_fl = str(cam.get("floor", ""))
         host_room = str(cam.get("host_room", ""))
-        wf_eid = CAMERA_WHOLE_FRAME_ENTITY.get(cam_id, "")
+        wf_eid = infer_whole_frame_person_entity(cam)
         wf_raw = get_state(wf_eid) if wf_eid else None
         wf_state = str(wf_raw).lower() if wf_raw is not None else ""
 
@@ -243,6 +288,17 @@ def evaluate_spatial_frame(
             if sz_state == "on":
                 sz_room = str(sz.get("room", host_room))
                 sun_rule = SUNLIT_STATIC_SUBZONES.get(sz_eid)
+                if sun_rule is None:
+                    r_sunlit = {
+                        str(x)
+                        for x in (rooms_by_name.get(sz_room, {}).get("sunlit_subzones") or ())
+                    }
+                    if sz_eid in r_sunlit or bool(sz.get("sunlit")):
+                        sun_rule = {
+                            "room": sz_room,
+                            "corroborating_entities": (),
+                            "corroboration_window_sec": 180.0,
+                        }
                 actively_moving_uncorroborated = shades_moving_flag_by_room.get(
                     sz_room, False
                 ) and not _has_non_camera_corroboration(sz_room)
@@ -253,6 +309,7 @@ def evaluate_spatial_frame(
                         or shades_open_by_room.get(sz_room, False)
                     )
                     and not _is_sunlit_room_corroborated(sz_room, sun_rule)
+                    and not _has_non_camera_corroboration(sz_room)
                 )
                 if effective_neg_space and (
                     actively_moving_uncorroborated or sunlit_open_uncorroborated
@@ -393,6 +450,9 @@ def evaluate_spatial_frame(
         active_negative_exclusions=active_negative_exclusions,
         guest_mode_enabled=guest_mode_enabled,
         telemetry_ble_by_room=telemetry_ble_by_room,
+        cameras_list=cameras_list,
+        sensors_list=sensors_list,
+        primary_ble_trackers=primary_ble_set,
     )
 
     pet_estimates = [

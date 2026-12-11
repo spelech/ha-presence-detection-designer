@@ -16,6 +16,11 @@ CONF_GRACE_TIMEOUT = "grace_timeout"
 CONF_EXTEND_TIMEOUT = "extend_timeout"
 CONF_CONNECTED_ROOMS = "connected_rooms"
 CONF_NUM_DOORWAYS = "num_doorways"
+CONF_ROOM_ROLE = "room_role"
+CONF_ROLE_OVERRIDES = "role_overrides"
+CONF_PET_ENTITIES = "pet_entities"
+CONF_SHADE_ENTITIES = "shade_entities"
+CONF_SUNLIT_SUBZONES = "sunlit_subzones"
 
 # Bayesian sensor fusion configuration
 CONF_BAYESIAN_ENABLED = "bayesian_enabled"
@@ -195,7 +200,7 @@ DEFAULT_MAX_OCCUPANTS = 12
 # Doors that are physically interior to the house (e.g. garage -> laundry).
 # Crossing one cannot change the whole-house head count.
 CONF_INTERIOR_DOORS = "interior_doors"
-DEFAULT_INTERIOR_DOORS = ["binary_sensor.laundry_room_door"]
+DEFAULT_INTERIOR_DOORS: list[str] = []
 
 # If the head count is > 0 but every room has been clear for this long, the
 # count is reconciled to zero. Catches missed egress events and stale counts.
@@ -207,27 +212,12 @@ DEFAULT_STALE_COUNT_TIMEOUT = 900  # 15 minutes
 CONF_DOOR_DUPLICATE_WINDOW = "door_duplicate_window"
 DEFAULT_DOOR_DUPLICATE_WINDOW = 45.0
 
-# Default perimeter door entities mapping: entity_id -> room_name
-# The laundry-room door is interior (garage -> laundry) and is therefore in
-# DEFAULT_INTERIOR_DOORS rather than the perimeter map.
-DEFAULT_PERIMETER_DOORS: dict[str, str] = {
-    "binary_sensor.front_door": "Front Entry",
-    "binary_sensor.back_door": "Kitchen",
-    "binary_sensor.garage_side_door": "Garage",
-    "cover.garage_door": "Garage",
-}
+# Default perimeter door entities mapping: entity_id -> room_name (configured per installation).
+DEFAULT_PERIMETER_DOORS: dict[str, str] = {}
 
-# Exterior corroborating motion sensors required for perimeter exits.
-# Egress through a configured door must be corroborated by motion on one of
-# its exterior sensors (during door-open window or within corroboration window).
+# Exterior corroborating motion sensors required for perimeter exits (configured per installation).
 CONF_EXIT_CORROBORATORS = "exit_corroborators"
-DEFAULT_EXIT_CORROBORATORS: dict[str, list[str]] = {
-    "binary_sensor.garage_side_door": [
-        "binary_sensor.driveway_spotlight_camera_motion",
-        "binary_sensor.driveway_camera_motion",
-        "binary_sensor.backyard_motion",
-    ],
-}
+DEFAULT_EXIT_CORROBORATORS: dict[str, list[str]] = {}
 
 # Window in seconds to wait for exterior corroboration after door closure
 CONF_EXIT_CORROBORATION_WINDOW = "exit_corroboration_window"

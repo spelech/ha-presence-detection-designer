@@ -7,9 +7,6 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from ..spatial.spatial_catalog import (
-    BLIND_POCKET_DEFINITIONS,
-)
 from ..spatial.spatial_topology import compile_floorplan_topology, get_default_floorplan
 from .timeline_log_reconstructor import _reconstruct_from_component_logs
 from .timeline_models import (
@@ -163,7 +160,7 @@ def reconstruct_house_timeline(
         for r_name in active_rooms_on:
             per_room_on_frames[r_name] = per_room_on_frames.get(r_name, 0) + 1
             est = eval_on["room_estimates"][r_name]
-            if est.get("should_hold_occupied") and r_name in BLIND_POCKET_DEFINITIONS:
+            if est.get("should_hold_occupied"):
                 blind_pocket_holds_count += 1
             elif est.get("method") in ("negative_space", "hybrid"):
                 uncovered_subregion_count += 1
