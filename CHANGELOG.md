@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/spelech/ha-presence-detection-designer/compare/v0.9.0...v0.10.0) (2026-12-11)
+
+
+### Features
+
+* declarative room roles, entity capabilities, and de-hardcoded house catalogs ([#60](https://github.com/spelech/ha-presence-detection-designer/issues/60)) ([89010b6](https://github.com/spelech/ha-presence-detection-designer/commit/89010b67d1628781b9812b13c98c5558ae42db4b))
+
 ## [0.9.0](https://github.com/spelech/ha-presence-detection-designer/compare/v0.8.2...v0.9.0) (2026-12-08)
 
 
