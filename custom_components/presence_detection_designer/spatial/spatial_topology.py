@@ -16,6 +16,7 @@ from .floorplan_presets import (
     SPILLOVER_CAMERA_ENTITIES,
     get_default_floorplan,
 )
+from .spatial_catalog import infer_whole_frame_person_entity
 from .spatial_geometry import (
     _boxes_overlap_2d,
     _normalize_angle_diff,
@@ -328,18 +329,67 @@ def compile_floorplan_topology(
         room_configs,
     )
 
+    open_plan_rooms: set[str] = set()
+    for r_box in rooms_list:
+        rn = str(r_box.get("name") or "")
+        for ew in r_box.get("entryways") or []:
+            if isinstance(ew, dict) and str(ew.get("type") or "").lower() == "open_passage":
+                if rn:
+                    open_plan_rooms.add(rn)
+                tgt = str(ew.get("target_room") or "")
+                if tgt:
+                    open_plan_rooms.add(tgt)
+    for conn in fp.get("connections") or []:
+        if isinstance(conn, dict) and str(conn.get("type") or "").lower() == "open_passage":
+            a = str(conn.get("from_room") or conn.get("from") or "")
+            b = str(conn.get("to_room") or conn.get("to") or "")
+            if a:
+                open_plan_rooms.add(a)
+            if b:
+                open_plan_rooms.add(b)
+
     compiled_room_rules: dict[str, dict[str, Any]] = {}
+    spillover_by_host: dict[str, list[str]] = {}
+    for ca in camera_analysis:
+        if ca.get("has_multi_room_bleed"):
+            h_room = str(ca.get("host_room") or "")
+            cid = str(ca.get("camera_id") or "")
+            if h_room and cid:
+                wf_eid = infer_whole_frame_person_entity({"id": cid})
+                if wf_eid:
+                    spillover_by_host.setdefault(h_room, []).append(wf_eid)
+
+    role_timeout_map = {
+        "sleep": 300,
+        "bath": 300,
+        "transit": 60,
+        "exterior_entry": 120,
+        "standard": 180,
+    }
     for r_name, connected in connected_rooms_map.items():
         seal_info = seal_analysis.get(r_name, {})
         cov_info = room_coverage.get(r_name, {})
+        r_box = rooms_by_name.get(r_name, {})
+        rcfg = (room_configs or {}).get(r_name, {}) if isinstance(room_configs, dict) else {}
+        r_role = str(rcfg.get("room_role") or r_box.get("room_role") or "standard").strip().lower()
+        default_timeout = role_timeout_map.get(r_role, 180)
         compiled_room_rules[r_name] = {
             "room_name": r_name,
             "connected_rooms": connected,
+            "is_open_plan": r_name in open_plan_rooms,
+            "room_role": r_role,
             "recommended_mode": seal_info.get("recommended_mode", str(Mode.OPEN)),
             "can_be_bounded": seal_info.get("can_be_bounded", False),
             "unsealed_exits": seal_info.get("unsealed_exits", []),
-            "recommended_inactivity_timeout": RECOMMENDED_INACTIVITY_TIMEOUTS.get(r_name, 180),
-            "spillover_entities_to_downgrade": SPILLOVER_CAMERA_ENTITIES.get(r_name, []),
+            "recommended_inactivity_timeout": RECOMMENDED_INACTIVITY_TIMEOUTS.get(
+                r_name, default_timeout
+            ),
+            "spillover_entities_to_downgrade": list(
+                dict.fromkeys(
+                    list(SPILLOVER_CAMERA_ENTITIES.get(r_name, []))
+                    + spillover_by_host.get(r_name, [])
+                )
+            ),
             "max_camera_coverage_pct": cov_info.get("max_coverage_pct", 0.0),
         }
 

@@ -162,6 +162,53 @@ export function bindRoomEvents(panel, root, presets) {
     panel._dirty = true;
     panel.render();
   });
+  root.querySelector("#cfg-room-role")?.addEventListener("change", (e) => {
+    panel._draftConfig.room_role = e.target.value || "standard";
+    panel._dirty = true;
+    panel.render();
+  });
+  root.querySelector("#btn-add-pet-entity")?.addEventListener("click", () => {
+    const inp = root.querySelector("#add-pet-entity-input");
+    const eid = inp?.value?.trim() || "";
+    if (!eid) return;
+    if (!Array.isArray(panel._draftConfig.pet_entities)) panel._draftConfig.pet_entities = [];
+    if (!panel._draftConfig.pet_entities.includes(eid)) {
+      panel._draftConfig.pet_entities.push(eid);
+      panel._dirty = true;
+      panel.render();
+    }
+  });
+  root.querySelectorAll(".del-pet-entity").forEach((el) => {
+    el.addEventListener("click", () => {
+      const idx = Number(el.getAttribute("data-idx"));
+      if (Array.isArray(panel._draftConfig.pet_entities)) {
+        panel._draftConfig.pet_entities.splice(idx, 1);
+        panel._dirty = true;
+        panel.render();
+      }
+    });
+  });
+  root.querySelector("#btn-add-shade-entity")?.addEventListener("click", () => {
+    const inp = root.querySelector("#add-shade-entity-input");
+    const eid = inp?.value?.trim() || "";
+    if (!eid) return;
+    if (!Array.isArray(panel._draftConfig.shade_entities)) panel._draftConfig.shade_entities = [];
+    if (!panel._draftConfig.shade_entities.includes(eid)) {
+      panel._draftConfig.shade_entities.push(eid);
+      panel._dirty = true;
+      panel.render();
+    }
+  });
+  root.querySelectorAll(".del-shade-entity").forEach((el) => {
+    el.addEventListener("click", () => {
+      const idx = Number(el.getAttribute("data-idx"));
+      if (Array.isArray(panel._draftConfig.shade_entities)) {
+        panel._draftConfig.shade_entities.splice(idx, 1);
+        panel._dirty = true;
+        panel.render();
+      }
+    });
+  });
   root.querySelector("#cfg-camera-entity")?.addEventListener("change", (e) => {
     panel._draftConfig.camera_entity = e.target.value;
     panel._dirty = true;

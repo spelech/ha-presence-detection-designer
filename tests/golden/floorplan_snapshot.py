@@ -836,8 +836,104 @@ HOUSE_ROOM_CONFIGS: list[dict[str, Any]] = [
 ]
 
 
+GOLDEN_ROOM_ROLES: dict[str, str] = {
+    "Master Bedroom": "sleep",
+    "Kids Room": "sleep",
+    "Guest Room": "sleep",
+    "Master Bathroom": "bath",
+    "Hallway Bathroom": "bath",
+    "Front Entry": "transit",
+    "Upstairs Hallway & Stairs": "transit",
+    "Garage": "exterior_entry",
+    "Mudroom": "exterior_entry",
+}
+
+GOLDEN_PET_ENTITIES: dict[str, tuple[str, ...]] = {
+    "Dining Room": (
+        "binary_sensor.dining_room_dog_occupancy",
+        "binary_sensor.pet_feeding_area_dog_occupancy",
+        "binary_sensor.dining_room_table_dog_occupancy",
+    ),
+    "Living Room": (
+        "binary_sensor.living_room_dog_occupancy",
+        "binary_sensor.living_room_couch_dog_occupancy",
+        "binary_sensor.living_room_floor_dog_occupancy",
+        "binary_sensor.living_room_entry_dog_occupancy",
+    ),
+    "Family Room": (
+        "binary_sensor.family_room_dog_occupancy",
+        "binary_sensor.couch_dog_occupancy",
+    ),
+    "Kitchen": (
+        "binary_sensor.kitchen_dog_occupancy",
+        "binary_sensor.kitchen_island_dog_occupancy",
+    ),
+    "Mudroom": ("binary_sensor.mudroom_dog_occupancy",),
+    "Office": ("binary_sensor.office_dog_occupancy",),
+    "Master Bedroom": ("binary_sensor.master_bedroom_dog_occupancy",),
+    "Basement Play Area": ("binary_sensor.basement_play_area_dog_occupancy",),
+}
+
+GOLDEN_SHADE_ENTITIES: dict[str, tuple[str, ...]] = {
+    "Master Bedroom": (
+        "cover.bedside_shade",
+        "cover.master_bedroom_left_shade",
+        "cover.master_bedroom_right_shade",
+    ),
+    "Living Room": (
+        "cover.living_room_bay_left_shade",
+        "cover.living_room_bay_center_shade",
+        "cover.living_room_bay_right_shade",
+    ),
+    "Dining Room": ("cover.dining_room_shade",),
+    "Family Room": ("cover.family_room_shade",),
+    "Kitchen": ("cover.kitchen_shade",),
+    "Office": ("cover.office_shade",),
+}
+
+GOLDEN_PRIMARY_BLE_TRACKERS: tuple[str, ...] = (
+    "sensor.resident_a_phone_ble_area",
+    "sensor.resident_a_tablet_ble_area",
+    "sensor.resident_a_watch_ble_area",
+)
+
+GOLDEN_BLE_TRACKERS: tuple[str, ...] = (
+    *GOLDEN_PRIMARY_BLE_TRACKERS,
+    "sensor.resident_b_tablet_ble_area",
+)
+
+for _rcfg in HOUSE_ROOM_CONFIGS:
+    _rname = str(_rcfg.get("room_name", ""))
+    if _rname in GOLDEN_ROOM_ROLES:
+        _rcfg.setdefault("room_role", GOLDEN_ROOM_ROLES[_rname])
+    if _rname == "Front Entry":
+        _rcfg.setdefault("role_overrides", {"exterior_entry_door_boost": True})
+    if _rname in GOLDEN_PET_ENTITIES:
+        _rcfg.setdefault("pet_entities", list(GOLDEN_PET_ENTITIES[_rname]))
+    if _rname in GOLDEN_SHADE_ENTITIES:
+        _rcfg.setdefault("shade_entities", list(GOLDEN_SHADE_ENTITIES[_rname]))
+
+
 def load_golden_floorplan() -> dict[str, Any]:
-    """Return a deep copy of the live calibrated floorplan snapshot (fallback to default)."""
+    """Return a deep copy of the live calibrated floorplan snapshot with declarative room metadata."""
     if _LIVE_SNAPSHOT_PATH.exists():
-        return json.loads(_LIVE_SNAPSHOT_PATH.read_text(encoding="utf-8"))
-    return copy.deepcopy(get_default_floorplan())
+        fp = json.loads(_LIVE_SNAPSHOT_PATH.read_text(encoding="utf-8"))
+    else:
+        fp = copy.deepcopy(get_default_floorplan())
+    for r_box in fp.get("rooms") or []:
+        if not isinstance(r_box, dict):
+            continue
+        rname = str(r_box.get("name") or "")
+        if rname in GOLDEN_ROOM_ROLES:
+            r_box.setdefault("room_role", GOLDEN_ROOM_ROLES[rname])
+        if rname in GOLDEN_PET_ENTITIES:
+            r_box.setdefault("pet_entities", list(GOLDEN_PET_ENTITIES[rname]))
+        if rname in GOLDEN_SHADE_ENTITIES:
+            r_box.setdefault("shade_entities", list(GOLDEN_SHADE_ENTITIES[rname]))
+    fp.setdefault("ble_trackers", list(GOLDEN_BLE_TRACKERS))
+    fp.setdefault("primary_ble_trackers", list(GOLDEN_PRIMARY_BLE_TRACKERS))
+    fp.setdefault(
+        "ble_area_aliases",
+        {"basement": "Basement Play Area", "nursery": "Kids Room"},
+    )
+    return fp

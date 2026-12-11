@@ -69,6 +69,20 @@ def _is_plausible_floor_transition(
     return True
 
 
+def _is_secondary_ble_tracker(eid: str) -> bool:
+    s = str(eid or "").strip().lower()
+    if s in SECONDARY_BLE_TRACKER_ENTITIES:
+        return True
+    return s.startswith("sensor.") and s.endswith("_ble_area") and "resident_b" in s
+
+
+def _is_primary_ble_tracker(eid: str) -> bool:
+    s = str(eid or "").strip().lower()
+    if s in PRIMARY_RESIDENT_BLE_ENTITIES:
+        return True
+    return s.startswith("sensor.") and s.endswith("_ble_area") and not _is_secondary_ble_tracker(s)
+
+
 def _consolidate_frame_occupants(
     raw_occ_list: list[dict[str, Any]],
     telemetry_ble_by_room: dict[str, list[str]],
@@ -88,16 +102,14 @@ def _consolidate_frame_occupants(
         if (
             not resident_a_pinned
             and lbl in _GENERIC_HUMAN_LABELS
-            and any(eid in PRIMARY_RESIDENT_BLE_ENTITIES for eid in r_ble)
+            and any(_is_primary_ble_tracker(eid) for eid in r_ble)
         ):
             o["occupant_label"] = "Resident A"
             o["occupant_type"] = "tracked_human"
             o["detected_people"] = ["Resident A"]
             o["definitive_tracker_pinned"] = True
             resident_a_pinned = True
-        elif lbl in _GENERIC_HUMAN_LABELS and any(
-            eid in SECONDARY_BLE_TRACKER_ENTITIES for eid in r_ble
-        ):
+        elif lbl in _GENERIC_HUMAN_LABELS and any(_is_secondary_ble_tracker(eid) for eid in r_ble):
             o["occupant_label"] = "Resident B"
             o["occupant_type"] = "untracked_human"
             o["detected_people"] = ["Resident B"]
@@ -137,12 +149,12 @@ def _extract_drivers_from_entity_states(
         s_eid = str(eid)
         val_str = str(raw_val or "").strip()
         val_lower = val_str.lower()
-        if s_eid in PRIMARY_RESIDENT_BLE_ENTITIES:
+        if _is_primary_ble_tracker(s_eid):
             if _normalize_ble_area_to_room(val_str) == room_name:
                 identity = "Resident A"
                 drivers.append(s_eid)
             continue
-        if s_eid in SECONDARY_BLE_TRACKER_ENTITIES:
+        if _is_secondary_ble_tracker(s_eid):
             if _normalize_ble_area_to_room(val_str) == room_name and identity is None:
                 identity = "Resident B"
                 drivers.append(s_eid)

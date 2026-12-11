@@ -16,17 +16,17 @@ Key properties:
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
-from ..spatial.floorplan_presets import OPEN_PLAN_MAIN_ROOMS
-from ..spatial.spatial_catalog import (
-    CAMERA_WHOLE_FRAME_ENTITY,
-    ROOM_DOG_OCCUPANCY_ENTITIES,
-    ROOM_SHADE_ENTITIES,
-    SUNLIT_STATIC_SUBZONES,
-)
 from ..spatial.spatial_topology import compile_floorplan_topology, compute_pir_spillover_matrix
+from .room_roles import (
+    CameraCoverageScope,
+    PIREntryPolicy,
+    RoomRole,
+    RoomRoleProfile,
+    resolve_room_role_profile,
+)
 from .sensor_reliability import (
     BATTERY_CAMERA_PIR_ENTITIES,
     ECOBEE_MOTION_ENTITIES,
@@ -34,11 +34,6 @@ from .sensor_reliability import (
     classify_sensor_reliability,
     is_camera_entity,
 )
-
-TRANSIT_ROOMS: frozenset[str] = frozenset({"Front Entry", "Upstairs Hallway & Stairs"})
-SLEEP_ROOMS: frozenset[str] = frozenset({"Master Bedroom", "Bedroom", "Kids Room", "Guest Room"})
-BATH_ROOMS: frozenset[str] = frozenset({"Master Bathroom", "Hallway Bathroom"})
-EXTERIOR_ENTRY_ROOMS: frozenset[str] = frozenset({"Garage", "Front Entry", "Kitchen"})
 
 _PIXEL_MOTION_TOKENS: tuple[str, ...] = ("cell_motion", "motion_alarm")
 
@@ -184,6 +179,9 @@ class PIRBinding:
     floor: str
     is_pet_immune: bool = False
     model_preset: str = ""
+    entry_policy: PIREntryPolicy = PIREntryPolicy.CORROBORATION_REQUIRED
+    can_hold_when_camera_clear: bool = False
+    explicit_entry_policy: bool = False
 
 
 @dataclass(frozen=True)
@@ -215,6 +213,9 @@ class RoomBeliefSnapshot:
     recommended_off_delay_sec: int | None = None
     edge_vision_active: bool = False
     vlm_escalation_reason: str | None = None
+    room_role: str = "standard"
+    camera_scope: str = "none"
+    is_open_plan: bool = False
 
 
 class HouseTopologyModel:
@@ -241,14 +242,18 @@ class HouseTopologyModel:
         self.tracked_set: frozenset[str] = frozenset(self.tracked_rooms)
 
         self.room_floor: dict[str, str] = {}
+        fp_room_boxes: dict[str, dict[str, Any]] = {}
         for r_box in floorplan.get("rooms") or []:
             if isinstance(r_box, dict) and r_box.get("name"):
-                self.room_floor[str(r_box["name"])] = str(r_box.get("floor", "main"))
+                rname = str(r_box["name"])
+                self.room_floor[rname] = str(r_box.get("floor", "main"))
+                fp_room_boxes[rname] = r_box
         for r in self.tracked_rooms:
             self.room_floor.setdefault(r, "main")
 
-        # Graph adjacency from both room configs and floorplan connections
+        # Graph adjacency and open-passage components from room configs & floorplan
         adj: dict[str, set[str]] = {r: set() for r in self.tracked_rooms}
+        open_adj: dict[str, set[str]] = {r: set() for r in self.tracked_rooms}
         for r, cfg in self.room_configs.items():
             for dst in cfg.get("connected_rooms") or []:
                 dst_s = str(dst)
@@ -263,9 +268,56 @@ class HouseTopologyModel:
             if a in self.tracked_set and b in self.tracked_set and a != b:
                 adj[a].add(b)
                 adj[b].add(a)
+                if str(conn.get("type") or "").strip().lower() == "open_passage":
+                    open_adj[a].add(b)
+                    open_adj[b].add(a)
+        for rname, r_box in fp_room_boxes.items():
+            for ew in r_box.get("entryways") or []:
+                if not isinstance(ew, dict):
+                    continue
+                target = str(ew.get("target_room") or "")
+                if target in self.tracked_set and target != rname:
+                    adj[rname].add(target)
+                    adj[target].add(rname)
+                    if str(ew.get("type") or "").strip().lower() == "open_passage":
+                        open_adj[rname].add(target)
+                        open_adj[target].add(rname)
+
         self.connected_rooms: dict[str, tuple[str, ...]] = {
             r: tuple(sorted(adj[r])) for r in self.tracked_rooms
         }
+
+        # Derive connected open-plan groups strictly from open_passage floorplan edges
+        self.open_plan_groups: dict[str, frozenset[str]] = {}
+        visited_open: set[str] = set()
+        for r in self.tracked_rooms:
+            if r in visited_open:
+                continue
+            if not open_adj[r]:
+                self.open_plan_groups[r] = frozenset()
+                visited_open.add(r)
+                continue
+            comp: set[str] = set()
+            stack = [r]
+            while stack:
+                cur = stack.pop()
+                if cur in comp:
+                    continue
+                comp.add(cur)
+                for nb in open_adj[cur]:
+                    if nb not in comp:
+                        stack.append(nb)
+            frozen_comp = frozenset(comp)
+            for member in comp:
+                self.open_plan_groups[member] = frozen_comp
+                visited_open.add(member)
+        self.open_plan_rooms: frozenset[str] = frozenset(
+            r for r, grp in self.open_plan_groups.items() if len(grp) >= 2
+        )
+        self.is_open_plan: dict[str, bool] = {
+            r: r in self.open_plan_rooms for r in self.tracked_rooms
+        }
+
         self.room_num_doorways: dict[str, int] = {}
         for r in self.tracked_rooms:
             cfg = self.room_configs.get(r, {})
@@ -283,8 +335,10 @@ class HouseTopologyModel:
 
         self.is_bounded_room: dict[str, bool] = {}
         self.room_role: dict[str, str] = {}
+        self.room_role_profiles: dict[str, RoomRoleProfile] = {}
         for r in self.tracked_rooms:
             cfg = self.room_configs.get(r, {})
+            r_box = fp_room_boxes.get(r, {})
             mode_val = str(cfg.get("mode", "auto")).lower()
             if mode_val == "bounded":
                 self.is_bounded_room[r] = True
@@ -293,37 +347,35 @@ class HouseTopologyModel:
             else:
                 self.is_bounded_room[r] = bool(cfg.get("boundary_entities"))
 
-            explicit_role = str(cfg.get("room_role", "") or "").strip().lower()
-            if explicit_role in ("transit", "sleep", "bath", "exterior_entry", "standard"):
-                self.room_role[r] = explicit_role
-            elif r in TRANSIT_ROOMS:
-                self.room_role[r] = "transit"
-            elif r in SLEEP_ROOMS:
-                self.room_role[r] = "sleep"
-            elif r in BATH_ROOMS:
-                self.room_role[r] = "bath"
-            elif r in EXTERIOR_ENTRY_ROOMS:
-                self.room_role[r] = "exterior_entry"
-            else:
-                self.room_role[r] = "standard"
+            explicit_role = (
+                str(cfg.get("room_role") or r_box.get("room_role") or "").strip().lower()
+            )
+            if not explicit_role and (
+                str(r_box.get("room_type") or "").strip().lower() == "transit"
+                or bool(r_box.get("is_transit"))
+            ):
+                explicit_role = RoomRole.TRANSIT.value
+            profile = resolve_room_role_profile(
+                explicit_role or RoomRole.STANDARD.value,
+                cfg.get("role_overrides"),
+            )
+            self.room_role[r] = profile.role.value
+            self.room_role_profiles[r] = profile
 
         self.transit_rooms: frozenset[str] = frozenset(
-            r for r, role in self.room_role.items() if role == "transit"
+            r for r, role in self.room_role.items() if role == RoomRole.TRANSIT.value
         )
         self.sleep_rooms: frozenset[str] = frozenset(
-            r for r, role in self.room_role.items() if role == "sleep"
+            r for r, role in self.room_role.items() if role == RoomRole.SLEEP.value
         )
         self.bath_rooms: frozenset[str] = frozenset(
-            r for r, role in self.room_role.items() if role == "bath"
+            r for r, role in self.room_role.items() if role == RoomRole.BATH.value
         )
         self.exterior_entry_rooms: frozenset[str] = frozenset(
             r
             for r in self.tracked_rooms
-            if self.room_role[r] == "exterior_entry"
-            or (
-                not str(self.room_configs.get(r, {}).get("room_role", "") or "").strip()
-                and r in EXTERIOR_ENTRY_ROOMS
-            )
+            if self.room_role_profiles[r].exterior_entry_door_boost
+            or bool(self.room_configs.get(r, {}).get("is_exterior_entry"))
         )
 
         compiled = compile_floorplan_topology(floorplan)
@@ -342,6 +394,27 @@ class HouseTopologyModel:
         }
         seen_cam_eids: dict[str, set[str]] = {r: set() for r in self.tracked_rooms}
         seen_edge_eids: dict[str, set[str]] = {r: set() for r in self.tracked_rooms}
+
+        # Collect per-room sunlit subzones, pet entities, and shade entities from config/floorplan
+        room_sunlit_eids: dict[str, set[str]] = {
+            r: {str(e) for e in (self.room_configs.get(r, {}).get("sunlit_subzones") or []) if e}
+            for r in self.tracked_rooms
+        }
+        room_shade_sets: dict[str, list[str]] = {r: [] for r in self.tracked_rooms}
+        room_dog_sets: dict[str, list[str]] = {r: [] for r in self.tracked_rooms}
+        for r in self.tracked_rooms:
+            cfg = self.room_configs.get(r, {})
+            r_box = fp_room_boxes.get(r, {})
+            for eid in list(cfg.get("shade_entities") or []) + list(
+                r_box.get("shade_entities") or []
+            ):
+                eid_s = str(eid).strip()
+                if eid_s and eid_s not in room_shade_sets[r]:
+                    room_shade_sets[r].append(eid_s)
+            for eid in list(cfg.get("pet_entities") or []) + list(r_box.get("pet_entities") or []):
+                eid_s = str(eid).strip()
+                if eid_s and eid_s not in room_dog_sets[r]:
+                    room_dog_sets[r].append(eid_s)
 
         for cam in floorplan.get("cameras") or []:
             if not isinstance(cam, dict):
@@ -391,14 +464,17 @@ class HouseTopologyModel:
                     room=sz_room,
                     camera_id=cam_id,
                     floor=fl,
-                    is_sunlit=(eid in SUNLIT_STATIC_SUBZONES or sz_room in ROOM_SHADE_ENTITIES),
+                    is_sunlit=(
+                        bool(sz.get("is_sunlit"))
+                        or eid in room_sunlit_eids.get(sz_room, ())
+                        or bool(room_shade_sets.get(sz_room))
+                    ),
                     is_whole_frame=False,
                 )
                 self.room_camera_subzones[sz_room].append(spec)
                 seen_cam_eids[sz_room].add(eid)
 
         # Include camera triggers & Tier-2 edge vision declared in room configs
-        wf_to_cam = {v: k for k, v in CAMERA_WHOLE_FRAME_ENTITY.items()}
         for r, cfg in self.room_configs.items():
             if r not in self.tracked_set:
                 continue
@@ -442,15 +518,16 @@ class HouseTopologyModel:
                     )
                     seen_edge_eids[r].add(eid_s)
                     continue
-                if eid_s in wf_to_cam or is_camera_entity(eid_s):
-                    cid = wf_to_cam.get(eid_s, eid_s)
+                if is_camera_entity(eid_s):
                     spec = SubZoneBinding(
                         entity_id=eid_s,
                         room=r,
-                        camera_id=cid,
+                        camera_id=eid_s,
                         floor=self.room_floor.get(r, "main"),
-                        is_sunlit=(r in ROOM_SHADE_ENTITIES),
-                        is_whole_frame=(eid_s in wf_to_cam),
+                        is_sunlit=(
+                            eid_s in room_sunlit_eids.get(r, ()) or bool(room_shade_sets.get(r))
+                        ),
+                        is_whole_frame=False,
                     )
                     self.room_camera_subzones[r].append(spec)
                     seen_cam_eids[r].add(eid_s)
@@ -478,6 +555,14 @@ class HouseTopologyModel:
                     if eid not in self.room_door_contacts[host]:
                         self.room_door_contacts[host].append(eid)
                 continue
+            if stype == "pet_detector":
+                if host in room_dog_sets and eid not in room_dog_sets[host]:
+                    room_dog_sets[host].append(eid)
+                continue
+            if stype == "shade_cover":
+                if host in room_shade_sets and eid not in room_shade_sets[host]:
+                    room_shade_sets[host].append(eid)
+                continue
             preset = str(sen.get("model_preset") or "")
             prof = classify_sensor_reliability(
                 eid,
@@ -500,12 +585,23 @@ class HouseTopologyModel:
                 ):
                     self.room_ecobee_occupancy[host].append(eid)
                 continue
+            raw_policy = str(sen.get("entry_policy") or "").strip().lower()
+            explicit_pol = raw_policy in (
+                PIREntryPolicy.SOLO_ALLOWED.value,
+                PIREntryPolicy.CORROBORATION_REQUIRED.value,
+            )
             pspec = PIRBinding(
                 entity_id=eid,
                 host_room=host,
                 floor=fl,
-                is_pet_immune=(preset == "ring_alarm_pir_gen2"),
+                is_pet_immune=(preset == "ring_alarm_pir_gen2" or bool(sen.get("pet_immune"))),
                 model_preset=preset,
+                entry_policy=(
+                    PIREntryPolicy(raw_policy)
+                    if explicit_pol
+                    else PIREntryPolicy.CORROBORATION_REQUIRED
+                ),
+                explicit_entry_policy=explicit_pol,
             )
             # HMM-01: Battery camera PIRs and slow PIRs (cooldown > 60s) are supporting-only
             # and must never enter room_fast_pirs or inflate room_spillover_exposure.
@@ -579,26 +675,75 @@ class HouseTopologyModel:
             for r in self.tracked_rooms
         }
         self.room_dog_entities: dict[str, tuple[str, ...]] = {
-            r: tuple(ROOM_DOG_OCCUPANCY_ENTITIES.get(r, ())) for r in self.tracked_rooms
+            r: tuple(room_dog_sets[r]) for r in self.tracked_rooms
         }
         self.room_shade_entities: dict[str, tuple[str, ...]] = {
-            r: tuple(ROOM_SHADE_ENTITIES.get(r, ())) for r in self.tracked_rooms
+            r: tuple(room_shade_sets[r]) for r in self.tracked_rooms
         }
 
-        # Determine whether each room has a high-value interior camera sensor
-        # (a dedicated camera inside the room, or >=60% open-plan camera coverage
-        # rather than merely an adjacent room's doorway view)
+        # Derive camera coverage scope strictly from floorplan geometry & camera placement
+        self.room_camera_scope: dict[str, CameraCoverageScope] = {}
         self.room_has_high_value_sensor: dict[str, bool] = {}
         for r in self.tracked_rooms:
-            if self.room_has_dedicated_camera.get(r, False):
+            has_sz = bool(self.room_camera_subzones[r])
+            has_ded = self.room_has_dedicated_camera.get(r, False)
+            cov = float(self.room_coverage.get(r, {}).get("max_coverage_pct", 0.0))
+            if not has_sz:
+                self.room_camera_scope[r] = CameraCoverageScope.NONE
+                self.room_has_high_value_sensor[r] = False
+            elif has_ded:
+                if r in self.room_coverage and cov < 60.0:
+                    self.room_camera_scope[r] = CameraCoverageScope.PARTIAL
+                else:
+                    self.room_camera_scope[r] = CameraCoverageScope.FULL_ROOM
                 self.room_has_high_value_sensor[r] = True
-            elif r in self.room_coverage:
-                cov = float(self.room_coverage[r].get("max_coverage_pct", 0.0))
-                self.room_has_high_value_sensor[r] = (
-                    bool(self.room_camera_subzones[r]) and cov >= 60.0
-                )
             else:
-                self.room_has_high_value_sensor[r] = bool(self.room_camera_subzones[r])
+                self.room_camera_scope[r] = CameraCoverageScope.ADJACENT_SPILLOVER
+                self.room_has_high_value_sensor[r] = (
+                    (cov >= 60.0) if r in self.room_coverage else True
+                )
+
+        # Resolve per-PIR capability flags from camera coverage scope and room role profile
+        for r in self.tracked_rooms:
+            prof = self.room_role_profiles[r]
+            scope = self.room_camera_scope[r]
+            can_hold = prof.pir_latched_hold_ignores_clear_cam or (
+                scope != CameraCoverageScope.FULL_ROOM
+            )
+            default_solo = (
+                prof.pir_self_entry_when_quiet
+                or (
+                    scope == CameraCoverageScope.NONE
+                    and (
+                        self.is_bounded_room.get(r, False)
+                        or not self.room_is_dead_end.get(r, False)
+                    )
+                )
+                or (
+                    scope == CameraCoverageScope.ADJACENT_SPILLOVER
+                    and self.is_open_plan.get(r, False)
+                )
+                or scope == CameraCoverageScope.PARTIAL
+            )
+            resolved_pirs: list[PIRBinding] = []
+            for pir in self.room_fast_pirs[r]:
+                pol = (
+                    pir.entry_policy
+                    if pir.explicit_entry_policy
+                    else (
+                        PIREntryPolicy.SOLO_ALLOWED
+                        if default_solo
+                        else PIREntryPolicy.CORROBORATION_REQUIRED
+                    )
+                )
+                resolved_pirs.append(
+                    replace(
+                        pir,
+                        entry_policy=pol,
+                        can_hold_when_camera_clear=can_hold,
+                    )
+                )
+            self.room_fast_pirs[r] = resolved_pirs
 
         # Per-room spillover exposure for automation confidence recommendations
         self.room_spillover_exposure: dict[str, float] = {r: 0.0 for r in self.tracked_rooms}
@@ -694,7 +839,7 @@ def build_room_belief_snapshot(
     cfg_thresh = topo.room_configs.get(room, {}).get("lighting_confidence_threshold")
     if cfg_thresh is not None:
         rec_thresh = float(cfg_thresh)
-    elif room in OPEN_PLAN_MAIN_ROOMS:
+    elif topo.is_open_plan.get(room, False):
         # HMM-03: Open-plan rooms use fast entry + HMM-05 fast self-correction instead of
         # blocking fast PIR entries behind inflated spillover lighting thresholds.
         rec_thresh = theta_enter
@@ -731,4 +876,7 @@ def build_room_belief_snapshot(
         recommended_off_delay_sec=rec_off_delay,
         edge_vision_active=bool(edge_vision_active),
         vlm_escalation_reason=vlm_escalation_reason,
+        room_role=topo.room_role.get(room, RoomRole.STANDARD.value),
+        camera_scope=str(topo.room_camera_scope.get(room, CameraCoverageScope.NONE)),
+        is_open_plan=bool(topo.is_open_plan.get(room, False)),
     )

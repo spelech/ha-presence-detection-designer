@@ -111,6 +111,9 @@ def get_live_diagnostics(
             if snap is not None
             else None,
             "last_human_phys_age_sec": getattr(snap, "last_human_phys_age_sec", None),
+            "room_role": getattr(snap, "room_role", None),
+            "camera_scope": getattr(snap, "camera_scope", None),
+            "is_open_plan": getattr(snap, "is_open_plan", None),
             "state_reason": getattr(sm, "state_reason", None),
         }
         if include_transitions:

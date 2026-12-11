@@ -25,56 +25,11 @@ ROOM_TYPE_DEFAULT_TIMEOUTS: dict[str, int] = {
     "theater": 240,
 }
 
-OPEN_PLAN_MAIN_ROOMS: frozenset[str] = frozenset(
-    {"Dining Room", "Living Room", "Kitchen", "Family Room", "Front Entry"}
-)
-
-# Whole-frame camera person entities that span into adjacent rooms/doorways/pathways
-SPILLOVER_CAMERA_ENTITIES: dict[str, list[str]] = {
-    "Living Room": ["binary_sensor.living_room_person_occupancy"],
-    "Family Room": ["binary_sensor.family_room_person_occupancy"],
-    "Master Bedroom": [
-        "binary_sensor.master_bedroom_person_occupancy",
-        "binary_sensor.master_bedroom_entryway_person_occupancy",
-    ],
-    "Office": [
-        "binary_sensor.office_person_occupancy",
-        "binary_sensor.office_entryway_person_occupancy",
-    ],
-    "Kids Room": ["binary_sensor.nursery_person_occupancy"],
-    "Basement Theater": [
-        "binary_sensor.basement_theater_person_occupancy",
-        "binary_sensor.basement_stairwell_person_occupancy",
-    ],
-    "Basement Play Area": [
-        "binary_sensor.basement_play_area_person_occupancy",
-        "binary_sensor.basement_stairwell_person_occupancy",
-    ],
-}
-
-RECOMMENDED_INACTIVITY_TIMEOUTS: dict[str, int] = {
-    "Front Entry": 60,
-    "Powder Bath": 300,
-    "Living Room": 180,
-    "Dining Room": 180,
-    "Kitchen": 180,
-    "Family Room": 180,
-    "Laundry Room": 180,
-    "Garage": 180,
-    "Master Bedroom": 300,
-    "Master W.I.C": 300,
-    "Master Bathroom": 600,
-    "Upstairs Bathroom": 600,
-    "Office": 240,
-    "Kids Room": 300,
-    "Bedroom": 300,
-    "Hallway": 60,
-    "Guest Room": 300,
-    "Basement Theater": 240,
-    "Basement Play Area": 180,
-    "Basement Bathroom": 600,
-    "Storage Room": 180,
-}
+# Generic empty compatibility maps; open-plan topology, spillover, and timeouts are
+# derived from floorplan open_passage edges, camera raycasting, and room_role config.
+OPEN_PLAN_MAIN_ROOMS: frozenset[str] = frozenset()
+SPILLOVER_CAMERA_ENTITIES: dict[str, list[str]] = {}
+RECOMMENDED_INACTIVITY_TIMEOUTS: dict[str, int] = {}
 
 DEVICE_MODEL_PRESETS: dict[str, dict[str, Any]] = {
     "tapo_c110_corner": {

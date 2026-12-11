@@ -104,6 +104,9 @@ def _extract_spatial_and_causal_attrs(coordinator: Any, is_present: bool) -> dic
             "recommended_off_delay_sec": hmm_snap.recommended_off_delay_sec,
             "edge_vision_active": hmm_snap.edge_vision_active,
             "vlm_escalation_reason": hmm_snap.vlm_escalation_reason,
+            "room_role": hmm_snap.room_role,
+            "camera_scope": hmm_snap.camera_scope,
+            "is_open_plan": hmm_snap.is_open_plan,
         }
 
     return {

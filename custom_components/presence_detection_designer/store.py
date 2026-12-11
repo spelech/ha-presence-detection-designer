@@ -87,6 +87,10 @@ _HMM_ROOM_CONFIG_KEYS: tuple[str, ...] = (
     "edge_vision_entities",
     "lighting_confidence_threshold",
     "room_role",
+    "role_overrides",
+    "pet_entities",
+    "shade_entities",
+    "sunlit_subzones",
 )
 
 

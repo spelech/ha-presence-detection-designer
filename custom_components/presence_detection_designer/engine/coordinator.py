@@ -195,11 +195,9 @@ class RoomPresenceCoordinator:
             for b_eid in PRIMARY_BLE_TRACKER_ENTITIES:
                 if b_eid not in already_tracked:
                     bayesian_only_entities.append(b_eid)
-        from ..spatial.spatial_catalog import ROOM_DOG_OCCUPANCY_ENTITIES, ROOM_SHADE_ENTITIES
-
         for aux_eid in (
-            *ROOM_DOG_OCCUPANCY_ENTITIES.get(self.room_name, ()),
-            *ROOM_SHADE_ENTITIES.get(self.room_name, ()),
+            *(self.config.get("pet_entities") or ()),
+            *(self.config.get("shade_entities") or ()),
         ):
             if aux_eid and aux_eid not in already_tracked:
                 bayesian_only_entities.append(aux_eid)

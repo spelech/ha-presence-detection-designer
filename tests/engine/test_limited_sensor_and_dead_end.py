@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from custom_components.presence_detection_designer.engine.hmm_engine import (
-    BATH_ROOMS,
-    EXTERIOR_ENTRY_ROOMS,
-    SLEEP_ROOMS,
     HouseHMMEngine,
     HouseTopologyModel,
+)
+from custom_components.presence_detection_designer.engine.room_roles import (
+    ROOM_ROLE_PROFILES,
+    RoomRole,
 )
 
 
@@ -31,13 +32,14 @@ def _step_seconds(
     return ts, snaps
 
 
-def test_room_category_enums_separated_and_renamed() -> None:
-    assert "Master Bedroom" in SLEEP_ROOMS
-    assert "Master Bathroom" not in SLEEP_ROOMS
-    assert "Master Bathroom" in BATH_ROOMS
-    assert "Hallway Bathroom" in BATH_ROOMS
-    assert "Garage" in EXTERIOR_ENTRY_ROOMS
-    assert "Front Entry" in EXTERIOR_ENTRY_ROOMS
+def test_room_role_profiles_separated_and_declarative() -> None:
+    assert ROOM_ROLE_PROFILES[RoomRole.SLEEP].quiet_hazard_mult < 1.0
+    assert ROOM_ROLE_PROFILES[RoomRole.SLEEP].pir_self_entry_when_quiet is True
+    assert ROOM_ROLE_PROFILES[RoomRole.SLEEP].dead_end_hold_sec == 0.0
+    assert ROOM_ROLE_PROFILES[RoomRole.BATH].dead_end_hold_sec == 2700.0
+    assert ROOM_ROLE_PROFILES[RoomRole.BATH].pir_self_entry_when_quiet is False
+    assert ROOM_ROLE_PROFILES[RoomRole.EXTERIOR_ENTRY].exterior_entry_door_boost is True
+    assert ROOM_ROLE_PROFILES[RoomRole.TRANSIT].hazard_mult > 1.0
 
 
 def test_num_doorways_derived_and_overridable() -> None:
@@ -114,7 +116,7 @@ def test_dead_end_bathroom_hold_survives_shower_and_clears_on_exit() -> None:
             }
         ],
     }
-    topo = HouseTopologyModel(floorplan, {})
+    topo = HouseTopologyModel(floorplan, {"Master Bathroom": {"room_role": "bath"}})
     engine = HouseHMMEngine(topology=topo)
 
     # Phone sits on Master Bedroom nightstand (95% EKF in Master Bedroom, 0% in Bathroom)
@@ -182,7 +184,7 @@ def test_dead_end_bathroom_hold_respects_safety_cap() -> None:
             },
         ],
     }
-    topo = HouseTopologyModel(floorplan, {})
+    topo = HouseTopologyModel(floorplan, {"Master Bathroom": {"room_role": "bath"}})
     engine = HouseHMMEngine(topology=topo)
     states = {"binary_sensor.master_bathroom_person_occupancy": "on"}
     ts = 1000.0
@@ -215,7 +217,10 @@ def test_limited_sensor_transit_room_single_pir_crosses_lighting_threshold() -> 
             }
         ],
     }
-    topo = HouseTopologyModel(floorplan, {})
+    topo = HouseTopologyModel(
+        floorplan,
+        {"Upstairs Hallway & Stairs": {"room_role": "transit"}},
+    )
     # Match live Upstairs Hallway spillover (~9%, recommended_lighting_threshold = 72%)
     topo.pir_spillover["binary_sensor.upstairs_hallway_motion_occupancy"] = {"Master Bedroom": 0.09}
     topo.room_spillover_exposure["Upstairs Hallway & Stairs"] = 0.09
@@ -259,6 +264,7 @@ def test_garage_cover_boundary_opening_and_obstruction_trigger_entry() -> None:
     room_configs = {
         "Garage": {
             "mode": "bounded",
+            "room_role": "exterior_entry",
             "trigger_entities": [
                 "binary_sensor.garage_motion",
                 "binary_sensor.ratgdov25i_47a250_obstruction",

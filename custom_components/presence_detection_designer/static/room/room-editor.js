@@ -199,7 +199,7 @@ export function renderSimpleRoomEditor(panel, selRoom,
     <!-- 3. Tab Contents -->
     ${
       editorTab === "setup"
-          ? renderRoomSetupTab(panel, { selRoom, cfg, rooms, areas, entities, entityNameMap, connectedRooms, boundaries, hasDoorSeal, timeoutSec, timeoutMinText })
+          ? renderRoomSetupTab(panel, { selRoom, cfg, rooms, areas, entities, entityNameMap, connectedRooms, boundaries, hasDoorSeal, timeoutSec, timeoutMinText, isAdv })
         : editorTab === "rules"
         ? `
       <!-- Card 1: Presence & Motion Sensors -->

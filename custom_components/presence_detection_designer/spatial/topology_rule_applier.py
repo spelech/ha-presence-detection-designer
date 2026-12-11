@@ -17,7 +17,6 @@ from ..const import (
     Mode,
 )
 from ..engine.sensor_reliability import temper_observation_dict_reliability
-from .floorplan_presets import OPEN_PLAN_MAIN_ROOMS
 
 
 def _is_flaky_keypad_pir(entity_id: str) -> bool:
@@ -41,7 +40,7 @@ def apply_compiled_topology_to_config(
         updated[CONF_CONNECTED_ROOMS] = list(rules.get("connected_rooms", []))
 
     if not rules.get("can_be_bounded", False) and (
-        room_name in OPEN_PLAN_MAIN_ROOMS or not updated.get(CONF_BOUNDARY_ENTITIES)
+        rules.get("is_open_plan", False) or not updated.get(CONF_BOUNDARY_ENTITIES)
     ):
         updated[CONF_MODE] = str(Mode.OPEN)
         updated[CONF_BOUNDARY_ENTITIES] = []

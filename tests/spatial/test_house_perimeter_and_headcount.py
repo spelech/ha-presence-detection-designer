@@ -23,7 +23,6 @@ from custom_components.presence_detection_designer.const import (
     CONF_STALE_COUNT_TIMEOUT,
     CONF_TRIGGER_ENTITIES,
     DATA_STORE,
-    DEFAULT_PERIMETER_DOORS,
     DOMAIN,
     Mode,
     OccupancyState,
@@ -39,6 +38,28 @@ from custom_components.presence_detection_designer.spatial.house_perimeter impor
     HousePerimeterTracker,
     get_house_perimeter_tracker,
 )
+
+TEST_PERIMETER_DOORS: dict[str, str] = {
+    "binary_sensor.front_door": "Front Entry",
+    "binary_sensor.back_door": "Kitchen",
+    "binary_sensor.garage_side_door": "Garage",
+    "cover.garage_door": "Garage",
+}
+
+TEST_INTERIOR_DOORS: list[str] = ["binary_sensor.laundry_room_door"]
+
+TEST_EXIT_CORROBORATORS: dict[str, list[str]] = {
+    "binary_sensor.garage_side_door": [
+        "binary_sensor.driveway_spotlight_camera_motion",
+        "binary_sensor.backyard_motion",
+    ],
+}
+
+
+@pytest.fixture(autouse=True)
+def _seed_perimeter_settings(mock_hass):
+    """Provide explicit perimeter door config for headcount unit tests."""
+    _install_global_settings(mock_hass)
 
 
 def _make_mock_coord(
@@ -117,9 +138,7 @@ def test_egress_transition_with_prior_interior_motion(mock_hass):
         boundary_entities=["binary_sensor.front_door"],
         trigger_entities=["binary_sensor.front_entry_pir"],
     )
-    mock_hass.data[DOMAIN] = {
-        front_entry_coord.entry_id: front_entry_coord,
-    }
+    mock_hass.data[DOMAIN][front_entry_coord.entry_id] = front_entry_coord
 
     tracker = HousePerimeterTracker(mock_hass)
     tracker.set_headcount(1)
@@ -187,7 +206,7 @@ def test_house_headcount_sensor_attributes_and_updates(mock_hass):
     # An occupant is home in another room, so an arrival through the front door
     # is physically plausible and should increment the count.
     living = _make_mock_coord(mock_hass, "Living Room")
-    mock_hass.data[DOMAIN] = {living.entry_id: living}
+    mock_hass.data[DOMAIN][living.entry_id] = living
     living.state_machine.apply_evidence(
         RoomEvidenceSnapshot(
             active_triggers=frozenset({"binary_sensor.living_room_motion"}),
@@ -267,8 +286,9 @@ def _install_global_settings(mock_hass, **overrides):
     """Install a mock DATA_STORE carrying head-count safety settings."""
     settings = {
         "house_occupant_count": 1,
-        CONF_PERIMETER_DOORS: dict(DEFAULT_PERIMETER_DOORS),
-        CONF_INTERIOR_DOORS: ["binary_sensor.laundry_room_door"],
+        CONF_PERIMETER_DOORS: dict(TEST_PERIMETER_DOORS),
+        CONF_INTERIOR_DOORS: list(TEST_INTERIOR_DOORS),
+        CONF_EXIT_CORROBORATORS: {k: list(v) for k, v in TEST_EXIT_CORROBORATORS.items()},
         CONF_MAX_OCCUPANTS: 12,
         CONF_STALE_COUNT_TIMEOUT: 900,
         CONF_DOOR_DUPLICATE_WINDOW: 45.0,
@@ -410,11 +430,8 @@ def test_ingress_while_others_home_requires_plausible_count(mock_hass):
     """Door cycles while already occupied or in guest mode never inflate integer headcount."""
     living = _make_mock_coord(mock_hass, "Living Room")
     kitchen = _make_mock_coord(mock_hass, "Kitchen")
-    mock_hass.data[DOMAIN] = {
-        living.entry_id: living,
-        kitchen.entry_id: kitchen,
-        DATA_STORE: MagicMock(global_settings={}),
-    }
+    mock_hass.data[DOMAIN][living.entry_id] = living
+    mock_hass.data[DOMAIN][kitchen.entry_id] = kitchen
     living.state_machine.apply_evidence(
         RoomEvidenceSnapshot(
             active_triggers=frozenset({"binary_sensor.living_room_motion"}),

@@ -194,6 +194,7 @@ def test_categorical_house_modes_dog_letout_and_pet_only_resolution(mock_hass) -
             CONF_MODE: str(Mode.OPEN),
             CONF_PIR_VALIDATION_ENABLED: False,
             CONF_TRIGGER_ENTITIES: ["binary_sensor.kitchen_motion"],
+            "pet_entities": ["binary_sensor.kitchen_dog_occupancy"],
         },
     )
     store = MagicMock()
@@ -201,6 +202,12 @@ def test_categorical_house_modes_dog_letout_and_pet_only_resolution(mock_hass) -
         "house_occupancy_mode": "occupied",
         "house_occupant_count": 1,
         "guest_mode_enabled": False,
+        "perimeter_doors": {
+            "binary_sensor.front_door": "Front Entry",
+            "binary_sensor.back_door": "Kitchen",
+            "binary_sensor.garage_side_door": "Garage",
+            "cover.garage_door": "Garage",
+        },
     }
     mock_hass.data[DOMAIN] = {
         DATA_STORE: store,

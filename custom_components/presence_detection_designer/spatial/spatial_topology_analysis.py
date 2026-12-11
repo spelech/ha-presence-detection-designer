@@ -131,50 +131,45 @@ def _build_spatial_ambiguities(
                 }
             )
 
-    blind_pocket_templates: dict[str, tuple[str, str, list[str], str | None, str, str]] = {
-        "Master Bathroom": (
-            "medium",
-            "Master Bathroom & Closet interior is out of camera view",
-            ["Master Bathroom", "Master Bedroom"],
-            "camera.master_bedroom",
-            "`camera.master_bedroom` catches the Master Bathroom/Closet entry doorway (`binary_sensor.master_bathroom_person_occupancy`), but the interior shower, vanity, and closet are out of frame.",
-            "Trigger on `master_bathroom_person_occupancy` doorway entry, sustain on shower fan, lights, or humidity derivative (`> 0.3`), and hand off timer when returning to Master Bedroom.",
-        ),
-        "Guest Room": (
-            "low",
-            "Guest Room (between Nursery & Office) relies on IKEA VALLHORN PIR (no camera)",
-            ["Guest Room", "Kids Room", "Office"],
-            None,
-            "Guest Room sits between Kids Room and Office off the Upstairs Hallway with no camera view cone; covered by `binary_sensor.guest_room_motion_occupancy` (IKEA VALLHORN dual-lobe PIR).",
-            "Use `binary_sensor.guest_room_motion_occupancy` (strong, 60s reset) as primary trigger + `guest_room_motion` / `guest_room_occupancy` (supporting Ecobee sustainers) + BLE corroboration.",
-        ),
-        "Basement Bathroom": (
-            "low",
-            "Basement Bathroom is out of frame left of Play Area camera",
-            ["Basement Play Area", "Storage Room"],
-            "camera.basement_play_area",
-            "Located to the left of `camera.basement_play_area` alongside Storage Room, with an unmonitored door and no interior sensors.",
-            "Treat left edge exit from Basement Play Area as an unsealed transition; Storage Room uses its internal `camera.storage_room` to distinguish gym/storage entry.",
-        ),
-    }
-
-    for r_name, tpl in blind_pocket_templates.items():
+    for r_name, cov in room_coverage.items():
         if r_name not in rooms_by_name:
             continue
-        cov = room_coverage.get(r_name, {})
-        if cov.get("max_coverage_pct", 0.0) == 0.0 or (
-            r_name == "Master Bathroom" and cov.get("uncovered_pct", 0.0) >= 50.0
-        ):
-            sev, title, rms, cid, desc, res = tpl
+        max_cov = float(cov.get("max_coverage_pct", 0.0))
+        uncovered = float(cov.get("uncovered_pct", 0.0))
+        if max_cov == 0.0:
             ambiguities.append(
                 {
-                    "severity": sev,
+                    "severity": "low",
                     "category": "blind_pocket",
-                    "title": title,
-                    "rooms": rms,
-                    "camera_id": cid,
-                    "description": desc,
-                    "resolution": res,
+                    "title": f"{r_name} has no camera coverage",
+                    "rooms": [r_name],
+                    "camera_id": None,
+                    "description": (
+                        f"{r_name} is outside all floorplan camera cones (0% visual coverage) "
+                        "and relies on PIR motion, door contacts, or BLE/sustaining sensors."
+                    ),
+                    "resolution": (
+                        f"Use a fast PIR or door contact as primary trigger for {r_name}, "
+                        "and assign the appropriate Room Role (e.g. bath or sleep) if blind-spot hold is needed."
+                    ),
+                }
+            )
+        elif uncovered >= 50.0:
+            ambiguities.append(
+                {
+                    "severity": "medium",
+                    "category": "blind_pocket",
+                    "title": f"{r_name} has significant visual blind spots ({uncovered:.0f}% uncovered)",
+                    "rooms": [r_name],
+                    "camera_id": None,
+                    "description": (
+                        f"Only {max_cov:.0f}% of {r_name} falls inside camera view cones; "
+                        f"{uncovered:.0f}% of the room is out of frame."
+                    ),
+                    "resolution": (
+                        f"Ensure {r_name} has interior PIR coverage or sustaining conditions "
+                        "so occupants in uncovered areas are not prematurely cleared."
+                    ),
                 }
             )
 

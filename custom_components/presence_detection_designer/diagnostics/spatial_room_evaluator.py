@@ -8,9 +8,9 @@ from typing import Any
 from ..engine.sensor_reliability import classify_sensor_reliability
 from ..spatial.spatial_catalog import (
     BLIND_POCKET_DEFINITIONS,
-    CAMERA_WHOLE_FRAME_ENTITY,
     PRIMARY_BLE_TRACKER_ENTITIES,
     UNCOVERED_SUBREGION_LABELS,
+    infer_whole_frame_person_entity,
 )
 from ..spatial.spatial_topology import (
     line_segment_intersects_solid_wall,
@@ -101,6 +101,9 @@ def evaluate_room_spatial_estimates(
     active_negative_exclusions: list[str],
     guest_mode_enabled: bool = False,
     telemetry_ble_by_room: dict[str, list[str]] | None = None,
+    cameras_list: list[dict[str, Any]] | None = None,
+    sensors_list: list[dict[str, Any]] | None = None,
+    primary_ble_trackers: set[str] | None = None,
 ) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
     """Compute per-room spatial localization and ranked occupant estimates."""
     room_estimates: dict[str, dict[str, Any]] = {}
@@ -135,7 +138,7 @@ def evaluate_room_spatial_estimates(
         for sz in subzones:
             pos_drivers.append(str(sz.get("entity_id", sz.get("id", ""))))
         for cam in whole_cams:
-            wf_eid = CAMERA_WHOLE_FRAME_ENTITY.get(str(cam.get("id", "")), str(cam.get("id", "")))
+            wf_eid = infer_whole_frame_person_entity(cam) or str(cam.get("id", ""))
             if wf_eid not in pos_drivers:
                 pos_drivers.append(wf_eid)
         for p in pirs:
@@ -221,6 +224,39 @@ def evaluate_room_spatial_estimates(
 
         elif effective_neg_space:
             bp_def = BLIND_POCKET_DEFINITIONS.get(r_name)
+            if bp_def is None and (
+                str(r_box.get("room_role") or "").strip().lower() == "bath"
+                or bool(r_box.get("blind_pocket"))
+            ):
+                entry_eids = [
+                    str(sz.get("entity_id"))
+                    for cam in (cameras_list or [])
+                    for sz in (cam.get("sub_zones") or [])
+                    if isinstance(sz, dict) and sz.get("room") == r_name and sz.get("entity_id")
+                ] + [
+                    str(s.get("entity_id"))
+                    for s in (sensors_list or [])
+                    if isinstance(s, dict) and s.get("host_room") == r_name and s.get("entity_id")
+                ]
+                parent_rms = [
+                    str(ew.get("target_room"))
+                    for ew in (r_box.get("entryways") or [])
+                    if isinstance(ew, dict) and ew.get("target_room")
+                ]
+                excl_cams_dyn = [
+                    str(cam.get("id"))
+                    for cam in (cameras_list or [])
+                    if isinstance(cam, dict)
+                    and cam.get("id")
+                    and str(cam.get("host_room") or "") in parent_rms
+                ]
+                bp_def = {
+                    "label": f"{r_name} (Blind Pocket)",
+                    "entry_entities": entry_eids,
+                    "parent_rooms": parent_rms,
+                    "excluding_cameras": excl_cams_dyn,
+                    "hold_window_sec": float(r_box.get("blind_pocket_hold_sec", 600.0)),
+                }
             if bp_def:
                 hold_window = float(bp_def.get("hold_window_sec", 600.0))
                 had_entry_signal = False
@@ -290,7 +326,12 @@ def evaluate_room_spatial_estimates(
                 elif had_entry_signal and exited_blind_pocket:
                     blind_pocket_pruned = True
 
-            primary_bles = [b for b in bles if b in PRIMARY_BLE_TRACKER_ENTITIES]
+            eff_primary_ble = (
+                primary_ble_trackers
+                if primary_ble_trackers is not None
+                else set(PRIMARY_BLE_TRACKER_ENTITIES)
+            )
+            primary_bles = [b for b in bles if b in eff_primary_ble]
             if not occupied and primary_bles:
                 room_clear_cams = [
                     c
