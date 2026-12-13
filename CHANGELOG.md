@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/spelech/ha-presence-detection-designer/compare/v0.12.1...v0.13.0) (2026-12-13)
+
+
+### Features
+
+* **lighting_mode:** scope-aware vacancy auto-reset for room vs house/floor/exterior modes ([#68](https://github.com/spelech/ha-presence-detection-designer/issues/68)) ([79dad48](https://github.com/spelech/ha-presence-detection-designer/commit/79dad488470dfb78ea989db86de6921053d02a89))
+
 ## [0.12.1](https://github.com/spelech/ha-presence-detection-designer/compare/v0.12.0...v0.12.1) (2026-12-13)
 
 
