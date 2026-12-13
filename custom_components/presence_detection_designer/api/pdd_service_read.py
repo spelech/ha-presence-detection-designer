@@ -103,6 +103,7 @@ def get_live_diagnostics(
             "occupancy_state": str(sm.state),
             "override": bool(sm.override),
             "lighting_mode": getattr(obj, "lighting_mode", "Auto"),
+            "lighting_mode_source": getattr(obj, "lighting_mode_source", "room"),
             "auto_on_allowed": bool(getattr(obj, "auto_on_allowed", True)),
             "auto_off_allowed": bool(getattr(obj, "auto_off_allowed", True)),
             "probability_pct": round(

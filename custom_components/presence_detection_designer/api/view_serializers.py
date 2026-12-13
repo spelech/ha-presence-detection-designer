@@ -184,6 +184,7 @@ def serialize_room_coordinator(
         "sensor_weights": sensor_weights,
         "override": sm.override,
         "lighting_mode": getattr(coordinator, "lighting_mode", "Auto"),
+        "lighting_mode_source": getattr(coordinator, "lighting_mode_source", "room"),
         "auto_on_allowed": bool(getattr(coordinator, "auto_on_allowed", True)),
         "auto_off_allowed": bool(getattr(coordinator, "auto_off_allowed", True)),
         "bayesian_probability": sm.bayesian_probability,
