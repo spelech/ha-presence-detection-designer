@@ -11,6 +11,7 @@ from custom_components.presence_detection_designer.binary_sensor import Presence
 from custom_components.presence_detection_designer.const import (
     CONF_LIGHTING_MODE_AUTO_RESET,
     CONF_ROOM_NAME,
+    DATA_STORE,
     DOMAIN,
     ROOM_LIGHTING_MODE_AUTO,
     ROOM_LIGHTING_MODE_OPTIONS,
@@ -23,8 +24,12 @@ from custom_components.presence_detection_designer.engine.evidence_snapshot impo
     RoomEvidenceSnapshot,
 )
 from custom_components.presence_detection_designer.select import (
+    ExteriorLightingModeSelect,
+    FloorLightingModeSelect,
+    HouseLightingModeSelect,
     RoomLightingModeSelect,
     async_setup_entry,
+    resolve_room_lighting_scope,
 )
 
 
@@ -136,3 +141,88 @@ async def test_room_lighting_mode_select_entity_and_binary_sensor_attrs(mock_has
 
 async def _async_val(val):
     return val
+
+
+@pytest.mark.asyncio
+async def test_house_floor_and_exterior_lighting_mode_selectors(mock_hass) -> None:
+    """Verify House, Floor, and Exterior lighting selectors cascade cleanly without cross-leakage."""
+    floorplan = {
+        "floors": [
+            {"id": "main", "name": "Main Floor"},
+            {"id": "basement", "name": "Basement Level"},
+            {"id": "exterior", "name": "Exterior"},
+        ],
+        "rooms": [
+            {"name": "Lounge", "floor": "main"},
+            {"name": "Prep Area", "floor": "main"},
+            {"name": "Rec Room", "floor": "basement"},
+            {"name": "Garage Bay", "floor": "main"},
+            {"name": "Patio", "floor": "outside"},
+        ],
+    }
+
+    c_lounge = RoomPresenceCoordinator(
+        mock_hass, "e_lounge", {CONF_ROOM_NAME: "Lounge", "room_role": "standard"}
+    )
+    c_prep = RoomPresenceCoordinator(
+        mock_hass, "e_prep", {CONF_ROOM_NAME: "Prep Area", "room_role": "standard"}
+    )
+    c_rec = RoomPresenceCoordinator(
+        mock_hass, "e_rec", {CONF_ROOM_NAME: "Rec Room", "room_role": "standard"}
+    )
+    c_garage = RoomPresenceCoordinator(
+        mock_hass, "e_garage", {CONF_ROOM_NAME: "Garage Bay", "room_role": "exterior_entry"}
+    )
+    c_patio = RoomPresenceCoordinator(
+        mock_hass, "e_patio", {CONF_ROOM_NAME: "Patio", "room_role": "standard"}
+    )
+
+    # Scope resolution keeps exterior_entry and outside rooms out of main floor
+    assert resolve_room_lighting_scope("Lounge", c_lounge.config, floorplan) == "main"
+    assert resolve_room_lighting_scope("Rec Room", c_rec.config, floorplan) == "basement"
+    assert resolve_room_lighting_scope("Garage Bay", c_garage.config, floorplan) == "exterior"
+    assert resolve_room_lighting_scope("Patio", c_patio.config, floorplan) == "exterior"
+
+    store = SimpleNamespace(floorplan=floorplan)
+    mock_hass.data[DOMAIN] = {
+        DATA_STORE: store,
+        "e_lounge": c_lounge,
+        "e_prep": c_prep,
+        "e_rec": c_rec,
+        "e_garage": c_garage,
+        "e_patio": c_patio,
+    }
+
+    added: list = []
+    await async_setup_entry(mock_hass, SimpleNamespace(entry_id="e_lounge"), added.extend)
+
+    house_sel = next(e for e in added if isinstance(e, HouseLightingModeSelect))
+    ext_sel = next(e for e in added if isinstance(e, ExteriorLightingModeSelect))
+    floor_sels = {e._scope_id: e for e in added if isinstance(e, FloorLightingModeSelect)}
+    assert set(floor_sels.keys()) == {"main", "basement"}
+    assert floor_sels["main"].name == "Main Floor Lighting Mode"
+    assert floor_sels["basement"].name == "Basement Level Lighting Mode"
+
+    # 1) Main Floor -> Stay Off affects Lounge & Prep Area, NOT Garage Bay or Rec Room
+    await floor_sels["main"].async_select_option(ROOM_LIGHTING_MODE_STAY_OFF)
+    assert c_lounge.lighting_mode == ROOM_LIGHTING_MODE_STAY_OFF
+    assert c_prep.lighting_mode == ROOM_LIGHTING_MODE_STAY_OFF
+    assert c_garage.lighting_mode == ROOM_LIGHTING_MODE_AUTO
+    assert c_rec.lighting_mode == ROOM_LIGHTING_MODE_AUTO
+    assert floor_sels["main"].current_option == ROOM_LIGHTING_MODE_STAY_OFF
+    assert floor_sels["main"].extra_state_attributes["rooms"] == ["Lounge", "Prep Area"]
+
+    # 2) Exterior -> Stay On affects Garage Bay & Patio only
+    await ext_sel.async_select_option(ROOM_LIGHTING_MODE_STAY_ON)
+    assert c_garage.lighting_mode == ROOM_LIGHTING_MODE_STAY_ON
+    assert c_patio.lighting_mode == ROOM_LIGHTING_MODE_STAY_ON
+    assert c_lounge.lighting_mode == ROOM_LIGHTING_MODE_STAY_OFF
+    assert ext_sel.extra_state_attributes["rooms"] == ["Garage Bay", "Patio"]
+
+    # 3) House -> Auto resets every room back to Auto
+    await house_sel.async_select_option(ROOM_LIGHTING_MODE_AUTO)
+    for c in (c_lounge, c_prep, c_rec, c_garage, c_patio):
+        assert c.lighting_mode == ROOM_LIGHTING_MODE_AUTO
+    assert floor_sels["main"].current_option == ROOM_LIGHTING_MODE_AUTO
+    assert ext_sel.current_option == ROOM_LIGHTING_MODE_AUTO
+    assert house_sel.current_option == ROOM_LIGHTING_MODE_AUTO
