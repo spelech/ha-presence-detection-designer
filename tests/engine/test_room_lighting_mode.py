@@ -183,7 +183,7 @@ async def test_house_floor_and_exterior_lighting_mode_selectors(mock_hass) -> No
     assert resolve_room_lighting_scope("Garage Bay", c_garage.config, floorplan) == "exterior"
     assert resolve_room_lighting_scope("Patio", c_patio.config, floorplan) == "exterior"
 
-    store = SimpleNamespace(floorplan=floorplan)
+    store = SimpleNamespace(get_floorplan=lambda: floorplan)
     mock_hass.data[DOMAIN] = {
         DATA_STORE: store,
         "e_lounge": c_lounge,
