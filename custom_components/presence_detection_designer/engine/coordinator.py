@@ -96,6 +96,7 @@ class RoomPresenceCoordinator:
         self._last_corroborated_path: list[str] | None = None
         self._last_suppressed_reason: str | None = None
         self.lighting_mode: str = ROOM_LIGHTING_MODE_AUTO
+        self.lighting_mode_source: str = "room"
         self._lighting_mode_vacant_since: float | None = None
 
         self._active_triggers: set[str] = set()
@@ -431,28 +432,44 @@ class RoomPresenceCoordinator:
         except (TypeError, ValueError):
             return float(DEFAULT_LIGHTING_MODE_AUTO_RESET_SEC)
 
-    def set_lighting_mode(self, mode: str) -> str:
-        """Normalize and apply a room lighting automation mode."""
+    def set_lighting_mode(self, mode: str, *, source: str = "room") -> str:
+        """Normalize and apply a room lighting automation mode with its origin scope."""
         raw = str(mode or "").strip().lower().replace("_", " ").replace("-", " ")
         canonical = ROOM_LIGHTING_MODE_AUTO
         for opt in ROOM_LIGHTING_MODE_OPTIONS:
             if opt.lower() == raw:
                 canonical = opt
                 break
-        if canonical != self.lighting_mode:
+        norm_source = str(source or "room").strip().lower()
+        if norm_source not in ("room", "floor", "exterior", "house"):
+            norm_source = "room"
+        if canonical == ROOM_LIGHTING_MODE_AUTO:
+            norm_source = "room"
+        if canonical != self.lighting_mode or norm_source != self.lighting_mode_source:
             _LOGGER.info(
-                "Room '%s' lighting_mode changed: %s -> %s",
+                "Room '%s' lighting_mode changed: %s (%s) -> %s (%s)",
                 self.room_name,
                 self.lighting_mode,
+                self.lighting_mode_source,
                 canonical,
+                norm_source,
             )
             self.lighting_mode = canonical
+            self.lighting_mode_source = norm_source
         self._lighting_mode_vacant_since = None
         return self.lighting_mode
 
     def check_lighting_mode_auto_reset(self, now_ts: float | None = None) -> bool:
-        """Auto-reset non-Auto lighting_mode back to Auto after sustained vacancy."""
+        """Auto-reset single-room non-Auto lighting_mode back to Auto after sustained vacancy.
+
+        House-, floor-, and exterior-scoped modes stay sticky until explicitly changed back
+        to Auto so vacant rooms on other floors do not silently revert while a whole-house
+        or floor-wide mode (e.g., cleaners or party mode) is active.
+        """
         if self.lighting_mode == ROOM_LIGHTING_MODE_AUTO:
+            self._lighting_mode_vacant_since = None
+            return False
+        if self.lighting_mode_source != "room":
             self._lighting_mode_vacant_since = None
             return False
         if self.state_machine is not None and self.state_machine.is_present:
@@ -472,6 +489,7 @@ class RoomPresenceCoordinator:
                 ts - self._lighting_mode_vacant_since,
             )
             self.lighting_mode = ROOM_LIGHTING_MODE_AUTO
+            self.lighting_mode_source = "room"
             self._lighting_mode_vacant_since = None
             return True
         return False

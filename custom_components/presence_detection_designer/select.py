@@ -193,7 +193,7 @@ class ScopedLightingModeSelect(HouseTrackerEntityMixin, RestoreEntity, SelectEnt
                 break
         self._selected_mode = canonical
         for coord in self._matching_coordinators():
-            coord.set_lighting_mode(canonical)
+            coord.set_lighting_mode(canonical, source=self._scope_type)
             coord.async_update_listeners()
         if getattr(self, "hass", None) is not None:
             self._handle_tracker_update()
@@ -264,12 +264,16 @@ class RoomLightingModeSelect(PresenceDesignerEntityMixin, RestoreEntity, SelectE
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Expose helper booleans and auto-reset window."""
+        """Expose helper booleans, source scope, and auto-reset window."""
+        src = str(getattr(self.coordinator, "lighting_mode_source", "room"))
+        reset_sec = float(getattr(self.coordinator, "lighting_mode_auto_reset_sec", 1800.0))
         return {
             "auto_on_allowed": bool(getattr(self.coordinator, "auto_on_allowed", True)),
             "auto_off_allowed": bool(getattr(self.coordinator, "auto_off_allowed", True)),
-            "auto_reset_after_vacant_sec": float(
-                getattr(self.coordinator, "lighting_mode_auto_reset_sec", 1800.0)
+            "lighting_mode_source": src,
+            "auto_reset_after_vacant_sec": reset_sec,
+            "auto_reset_active": (
+                self.current_option != ROOM_LIGHTING_MODE_AUTO and src == "room" and reset_sec > 0.0
             ),
         }
 
@@ -278,11 +282,13 @@ class RoomLightingModeSelect(PresenceDesignerEntityMixin, RestoreEntity, SelectE
         await super().async_added_to_hass()
         last_state = await self.async_get_last_state()
         if last_state is not None and last_state.state in ROOM_LIGHTING_MODE_OPTIONS:
-            self.coordinator.set_lighting_mode(last_state.state)
+            attrs = getattr(last_state, "attributes", None) or {}
+            src = str(attrs.get("lighting_mode_source", "room"))
+            self.coordinator.set_lighting_mode(last_state.state, source=src)
 
     async def async_select_option(self, option: str) -> None:
         """Change the room's lighting automation mode."""
-        self.coordinator.set_lighting_mode(option)
+        self.coordinator.set_lighting_mode(option, source="room")
         self.coordinator.async_update_listeners()
 
 

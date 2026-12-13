@@ -219,10 +219,34 @@ async def test_house_floor_and_exterior_lighting_mode_selectors(mock_hass) -> No
     assert c_lounge.lighting_mode == ROOM_LIGHTING_MODE_STAY_OFF
     assert ext_sel.extra_state_attributes["rooms"] == ["Garage Bay", "Patio"]
 
-    # 3) House -> Auto resets every room back to Auto
+    # 3) House -> Paused sets source='house' and does NOT auto-reset on vacancy
+    await house_sel.async_select_option(ROOM_LIGHTING_MODE_PAUSED)
+    for c in (c_lounge, c_prep, c_rec, c_garage, c_patio):
+        assert c.lighting_mode == ROOM_LIGHTING_MODE_PAUSED
+        assert c.lighting_mode_source == "house"
+        assert c.check_lighting_mode_auto_reset(now_ts=1000.0) is False
+        assert c.check_lighting_mode_auto_reset(now_ts=999999.0) is False
+        assert c.lighting_mode == ROOM_LIGHTING_MODE_PAUSED
+
+    # 4) Floor -> Stay Off also skips per-room auto-reset
+    await floor_sels["main"].async_select_option(ROOM_LIGHTING_MODE_STAY_OFF)
+    assert c_lounge.lighting_mode_source == "floor"
+    assert c_lounge.check_lighting_mode_auto_reset(now_ts=1000.0) is False
+    assert c_lounge.check_lighting_mode_auto_reset(now_ts=999999.0) is False
+    assert c_lounge.lighting_mode == ROOM_LIGHTING_MODE_STAY_OFF
+
+    # 5) Single-room override restores source='room' and re-enables vacancy auto-reset
+    c_lounge.set_lighting_mode(ROOM_LIGHTING_MODE_STAY_OFF, source="room")
+    assert c_lounge.lighting_mode_source == "room"
+    assert c_lounge.check_lighting_mode_auto_reset(now_ts=1000.0) is False
+    assert c_lounge.check_lighting_mode_auto_reset(now_ts=3000.0) is True
+    assert c_lounge.lighting_mode == ROOM_LIGHTING_MODE_AUTO
+
+    # 6) House -> Auto resets every room back to Auto
     await house_sel.async_select_option(ROOM_LIGHTING_MODE_AUTO)
     for c in (c_lounge, c_prep, c_rec, c_garage, c_patio):
         assert c.lighting_mode == ROOM_LIGHTING_MODE_AUTO
+        assert c.lighting_mode_source == "room"
     assert floor_sels["main"].current_option == ROOM_LIGHTING_MODE_AUTO
     assert ext_sel.current_option == ROOM_LIGHTING_MODE_AUTO
     assert house_sel.current_option == ROOM_LIGHTING_MODE_AUTO
