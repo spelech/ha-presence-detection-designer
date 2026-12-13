@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/spelech/ha-presence-detection-designer/compare/v0.12.0...v0.12.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **select:** read floorplan via store.get_floorplan() for floor lighting selectors ([#66](https://github.com/spelech/ha-presence-detection-designer/issues/66)) ([25b97c7](https://github.com/spelech/ha-presence-detection-designer/commit/25b97c7c9fa2436ba169d5bdfe9927491de9bc84))
+
 ## [0.12.0](https://github.com/spelech/ha-presence-detection-designer/compare/v0.11.0...v0.12.0) (2026-12-13)
 
 
