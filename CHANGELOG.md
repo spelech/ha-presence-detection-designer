@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/spelech/ha-presence-detection-designer/compare/v0.11.0...v0.12.0) (2026-12-13)
+
+
+### Features
+
+* add house, floor, and exterior lighting mode selectors ([#64](https://github.com/spelech/ha-presence-detection-designer/issues/64)) ([0e6c478](https://github.com/spelech/ha-presence-detection-designer/commit/0e6c4785d1b544520d1e9977add107854ede2404))
+
 ## [0.11.0](https://github.com/spelech/ha-presence-detection-designer/compare/v0.10.0...v0.11.0) (2026-12-13)
 
 
