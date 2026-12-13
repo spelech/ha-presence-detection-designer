@@ -271,6 +271,9 @@ class PDDRoomActionView(HomeAssistantView):
             enabled = bool(body.get("enabled", not coordinator.state_machine.override))
             coordinator.state_machine.set_override(enabled)
             coordinator.async_update_listeners()
+        elif action == "set_lighting_mode":
+            coordinator.set_lighting_mode(str(body.get("mode", "Auto")))
+            coordinator.async_update_listeners()
         else:
             coordinator.async_refresh_all_states()
             coordinator.async_update_listeners()
