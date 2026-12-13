@@ -111,7 +111,10 @@ class ScopedLightingModeSelect(HouseTrackerEntityMixin, RestoreEntity, SelectEnt
         hass = self._get_hass()
         domain_data = (getattr(hass, "data", None) or {}).get(DOMAIN, {}) if hass else {}
         store = domain_data.get(DATA_STORE) if isinstance(domain_data, dict) else None
-        fp = getattr(store, "floorplan", None) if store is not None else None
+        if store is None:
+            return {}
+        get_fp = getattr(store, "get_floorplan", None)
+        fp = get_fp() if callable(get_fp) else getattr(store, "floorplan", None)
         return fp if isinstance(fp, dict) else {}
 
     def _matching_coordinators(self) -> list[RoomPresenceCoordinator]:
@@ -337,7 +340,8 @@ async def async_setup_entry(hass: Any, entry: Any, async_add_entities: Any) -> N
 
     # Dynamically register one FloorLightingModeSelect per non-exterior floor in the floorplan
     store = domain_data.get(DATA_STORE)
-    floorplan = getattr(store, "floorplan", None) if store is not None else None
+    get_fp = getattr(store, "get_floorplan", None) if store is not None else None
+    floorplan = get_fp() if callable(get_fp) else getattr(store, "floorplan", None)
     registered_floors: set[str] = domain_data.setdefault(
         "_floor_lighting_selects_registered", set()
     )
