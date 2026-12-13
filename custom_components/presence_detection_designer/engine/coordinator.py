@@ -19,7 +19,18 @@ except Exception:  # noqa: BLE001
         return func
 
 
-from ..const import DATA_STORE, DOMAIN, OccupancyState
+from ..const import (
+    CONF_LIGHTING_MODE_AUTO_RESET,
+    DATA_STORE,
+    DEFAULT_LIGHTING_MODE_AUTO_RESET_SEC,
+    DOMAIN,
+    ROOM_LIGHTING_MODE_AUTO,
+    ROOM_LIGHTING_MODE_OPTIONS,
+    ROOM_LIGHTING_MODE_PAUSED,
+    ROOM_LIGHTING_MODE_STAY_OFF,
+    ROOM_LIGHTING_MODE_STAY_ON,
+    OccupancyState,
+)
 from ..notifications import NotificationDispatcher
 from ..spatial.spatial_catalog import PRIMARY_BLE_TRACKER_ENTITIES
 from .bayesian_engine import BayesianEvaluation
@@ -84,6 +95,8 @@ class RoomPresenceCoordinator:
         self._settling_ts: float = 0.0
         self._last_corroborated_path: list[str] | None = None
         self._last_suppressed_reason: str | None = None
+        self.lighting_mode: str = ROOM_LIGHTING_MODE_AUTO
+        self._lighting_mode_vacant_since: float | None = None
 
         self._active_triggers: set[str] = set()
         self._active_condition_descs: list[str] = []
@@ -393,8 +406,80 @@ class RoomPresenceCoordinator:
         self._eval_bayesian_and_update()
         self.async_update_listeners()
 
+    @property
+    def auto_on_allowed(self) -> bool:
+        """Return True when automatic entry lighting is permitted by lighting_mode."""
+        return self.lighting_mode not in (ROOM_LIGHTING_MODE_STAY_OFF, ROOM_LIGHTING_MODE_PAUSED)
+
+    @property
+    def auto_off_allowed(self) -> bool:
+        """Return True when automatic vacancy shut-off is permitted by lighting_mode."""
+        return self.lighting_mode not in (ROOM_LIGHTING_MODE_STAY_ON, ROOM_LIGHTING_MODE_PAUSED)
+
+    @property
+    def lighting_mode_auto_reset_sec(self) -> float:
+        """Return seconds of continuous vacancy before non-Auto lighting_mode resets (0 = disabled)."""
+        try:
+            return max(
+                0.0,
+                float(
+                    self.config.get(
+                        CONF_LIGHTING_MODE_AUTO_RESET, DEFAULT_LIGHTING_MODE_AUTO_RESET_SEC
+                    )
+                ),
+            )
+        except (TypeError, ValueError):
+            return float(DEFAULT_LIGHTING_MODE_AUTO_RESET_SEC)
+
+    def set_lighting_mode(self, mode: str) -> str:
+        """Normalize and apply a room lighting automation mode."""
+        raw = str(mode or "").strip().lower().replace("_", " ").replace("-", " ")
+        canonical = ROOM_LIGHTING_MODE_AUTO
+        for opt in ROOM_LIGHTING_MODE_OPTIONS:
+            if opt.lower() == raw:
+                canonical = opt
+                break
+        if canonical != self.lighting_mode:
+            _LOGGER.info(
+                "Room '%s' lighting_mode changed: %s -> %s",
+                self.room_name,
+                self.lighting_mode,
+                canonical,
+            )
+            self.lighting_mode = canonical
+        self._lighting_mode_vacant_since = None
+        return self.lighting_mode
+
+    def check_lighting_mode_auto_reset(self, now_ts: float | None = None) -> bool:
+        """Auto-reset non-Auto lighting_mode back to Auto after sustained vacancy."""
+        if self.lighting_mode == ROOM_LIGHTING_MODE_AUTO:
+            self._lighting_mode_vacant_since = None
+            return False
+        if self.state_machine is not None and self.state_machine.is_present:
+            self._lighting_mode_vacant_since = None
+            return False
+        reset_sec = self.lighting_mode_auto_reset_sec
+        if reset_sec <= 0.0:
+            return False
+        ts = time.time() if now_ts is None else float(now_ts)
+        if self._lighting_mode_vacant_since is None:
+            self._lighting_mode_vacant_since = ts
+            return False
+        if (ts - self._lighting_mode_vacant_since) >= reset_sec:
+            _LOGGER.info(
+                "Room '%s' lighting_mode auto-reset to Auto after %.0fs vacancy",
+                self.room_name,
+                ts - self._lighting_mode_vacant_since,
+            )
+            self.lighting_mode = ROOM_LIGHTING_MODE_AUTO
+            self._lighting_mode_vacant_since = None
+            return True
+        return False
+
     async def _async_handle_tick(self, _now: Any) -> None:
         """Advance deadline clock for virtual/non-timer environments and update cooling listeners."""
+        if self.check_lighting_mode_auto_reset():
+            self.async_update_listeners()
         if is_coupled_hmm_active(self):
             evaluate_coordinator_hmm(self)
             return

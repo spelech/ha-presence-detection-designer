@@ -33,6 +33,8 @@ HARNESS_HTML = """<!doctype html>
 <body>
   <script>
     window.__SAVED_PAYLOADS__ = [];
+    window.__ACTION_PAYLOADS__ = [];
+    let lightingMode = "Auto";
     let roomCfg = {
       room_name: "Bedroom One",
       area_id: "bedroom_one",
@@ -60,6 +62,7 @@ HARNESS_HTML = """<!doctype html>
               mode: "open",
               occupancy_state: "occupied_confirmed",
               is_present: true,
+              lighting_mode: lightingMode,
               probability_pct: 94.2,
               verified_by: "hmm",
               config: { ...roomCfg },
@@ -101,6 +104,28 @@ HARNESS_HTML = """<!doctype html>
           floorplan: { version: 5, floors: [{ id: "upstairs", name: "Upstairs" }], rooms: [], cameras: [], sensors: [] },
           compiled_topology: { rooms: {}, camera_coverage: {}, sensor_spillover: {} },
           spatial_inference: { rooms: {}, ekf_tracks: {} },
+        };
+      }
+      if (path.includes("/room/room_bedroom_one/action") && method === "POST") {
+        window.__ACTION_PAYLOADS__.push(body || {});
+        if (body && body.action === "set_lighting_mode" && body.mode) {
+          lightingMode = body.mode;
+        }
+        return {
+          status: "ok",
+          room: {
+            entry_id: "room_bedroom_one",
+            room_name: roomCfg.room_name,
+            room_role: roomCfg.room_role,
+            area_id: roomCfg.area_id,
+            mode: roomCfg.mode,
+            occupancy_state: "occupied_confirmed",
+            is_present: true,
+            lighting_mode: lightingMode,
+            probability_pct: 94.2,
+            config: { ...roomCfg },
+            revisions: [],
+          },
         };
       }
       if (path.includes("/room/room_bedroom_one") && method === "POST") {
@@ -207,6 +232,15 @@ def test_room_role_and_pet_shade_exclusions_ui() -> None:
             panel.locator("#add-shade-entity-input").fill("cover.bedroom_one_shade")
             panel.locator("#btn-add-shade-entity").click()
             assert panel.locator(".del-shade-entity").count() == 1
+
+            # Switch lighting mode to Stay Off in header bar
+            light_mode = panel.locator("#sel-room-lighting-mode")
+            light_mode.wait_for(state="visible", timeout=5000)
+            light_mode.select_option("Stay Off")
+            page.wait_for_function("() => window.__ACTION_PAYLOADS__.length > 0", timeout=5000)
+            action_payload = page.evaluate("() => window.__ACTION_PAYLOADS__[0]")
+            assert action_payload["action"] == "set_lighting_mode"
+            assert action_payload["mode"] == "Stay Off"
 
             # Optional screenshot capture for PR visual verification
             shot_path = os.environ.get("PDD_SCREENSHOT_PATH", "").strip()

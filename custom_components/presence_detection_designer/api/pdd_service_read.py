@@ -102,6 +102,9 @@ def get_live_diagnostics(
             "is_present": bool(sm.is_present),
             "occupancy_state": str(sm.state),
             "override": bool(sm.override),
+            "lighting_mode": getattr(obj, "lighting_mode", "Auto"),
+            "auto_on_allowed": bool(getattr(obj, "auto_on_allowed", True)),
+            "auto_off_allowed": bool(getattr(obj, "auto_off_allowed", True)),
             "probability_pct": round(
                 float(getattr(snap, "probability_pct", sm.bayesian_probability_pct)), 1
             ),

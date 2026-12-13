@@ -122,6 +122,21 @@ export function renderSimpleRoomEditor(panel, selRoom,
       </div>
 
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <select
+          class="select"
+          id="sel-room-lighting-mode"
+          title="Room Lighting Automation Mode (auto-resets to Auto after sustained vacancy)"
+          style="width:auto;min-width:130px;padding:6px 10px;font-size:12.5px;"
+        >
+          ${["Auto", "Stay Off", "Stay On", "Paused"]
+            .map(
+              (m) =>
+                `<option value="${m}" ${
+                  String(selRoom.lighting_mode || "Auto") === m ? "selected" : ""
+                }>💡 ${m}</option>`
+            )
+            .join("")}
+        </select>
         <button class="btn" id="btn-room-override">
           ${selRoom.override ? "Release Manual Hold" : "Hold Occupied"}
         </button>

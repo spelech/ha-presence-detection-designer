@@ -131,6 +131,9 @@ def _extract_spatial_and_causal_attrs(coordinator: Any, is_present: bool) -> dic
         "manual_off_suppressed": bool(
             tracker_attrs.get("manual_off_suppressed", manual_intent == "manual_off_suppressed")
         ),
+        "lighting_mode": getattr(coordinator, "lighting_mode", "Auto"),
+        "auto_on_allowed": bool(getattr(coordinator, "auto_on_allowed", True)),
+        "auto_off_allowed": bool(getattr(coordinator, "auto_off_allowed", True)),
         "last_manual_actor": tracker_attrs.get("last_manual_actor"),
         "last_manual_entity": tracker_attrs.get("last_manual_entity"),
         "last_manual_action": tracker_attrs.get("last_manual_action"),

@@ -145,6 +145,9 @@ export function bindRoomEvents(panel, root, presets) {
   root.querySelector("#btn-room-override")?.addEventListener("click", () =>
     panel.runRoomAction("set_override")
   );
+  root.querySelector("#sel-room-lighting-mode")?.addEventListener("change", (e) =>
+    panel.runRoomAction("set_lighting_mode", { mode: e.target.value })
+  );
   root.querySelector("#btn-refresh-state-graph")?.addEventListener("click", () =>
     panel._refreshStateGraph(panel._selectedRoomId)
   );
