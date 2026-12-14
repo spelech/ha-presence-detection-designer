@@ -250,3 +250,75 @@ async def test_house_floor_and_exterior_lighting_mode_selectors(mock_hass) -> No
     assert floor_sels["main"].current_option == ROOM_LIGHTING_MODE_AUTO
     assert ext_sel.current_option == ROOM_LIGHTING_MODE_AUTO
     assert house_sel.current_option == ROOM_LIGHTING_MODE_AUTO
+
+
+@pytest.mark.asyncio
+async def test_set_lighting_mode_service_sticky_and_filters(mock_hass) -> None:
+    """set_lighting_mode service supports single/multi-room, floor, and sticky scheduling."""
+    from custom_components.presence_detection_designer import async_setup
+
+    c_lounge = RoomPresenceCoordinator(
+        mock_hass, "e_lounge", {CONF_ROOM_NAME: "Lounge", "floor": "main"}
+    )
+    c_bedroom = RoomPresenceCoordinator(
+        mock_hass, "e_bed", {CONF_ROOM_NAME: "Master Bedroom", "floor": "upstairs"}
+    )
+    c_guest = RoomPresenceCoordinator(
+        mock_hass, "e_guest", {CONF_ROOM_NAME: "Guest Room", "floor": "upstairs"}
+    )
+    store = SimpleNamespace(
+        get_floorplan=lambda: {
+            "rooms": [
+                {"name": "Lounge", "floor": "main"},
+                {"name": "Master Bedroom", "floor": "upstairs"},
+                {"name": "Guest Room", "floor": "upstairs"},
+            ]
+        },
+        async_get_runtime_state=lambda: {},
+    )
+    mock_hass.data[DOMAIN] = {
+        DATA_STORE: store,
+        c_lounge.entry_id: c_lounge,
+        c_bedroom.entry_id: c_bedroom,
+        c_guest.entry_id: c_guest,
+    }
+    registered: dict[str, object] = {}
+    mock_hass.services = SimpleNamespace(
+        has_service=lambda dom, svc: svc in registered,
+        async_register=lambda dom, svc, handler, **kwargs: registered.setdefault(svc, handler),
+    )
+
+    assert await async_setup(mock_hass, {}) is True
+    handler = registered["set_lighting_mode"]
+
+    # 1) Sticky single-room list -> source='schedule', skips vacancy auto-reset
+    res = await handler(
+        SimpleNamespace(
+            data={"mode": "Stay Off", "room_name": ["Master Bedroom", "Guest Room"], "sticky": True}
+        )
+    )
+    assert res["mode"] == ROOM_LIGHTING_MODE_STAY_OFF
+    assert res["source"] == "schedule"
+    assert set(res["updated_rooms"]) == {"Master Bedroom", "Guest Room"}
+    assert c_bedroom.lighting_mode == ROOM_LIGHTING_MODE_STAY_OFF
+    assert c_bedroom.lighting_mode_source == "schedule"
+    assert c_bedroom.check_lighting_mode_auto_reset(now_ts=1000.0) is False
+    assert c_bedroom.check_lighting_mode_auto_reset(now_ts=999999.0) is False
+    assert c_bedroom.lighting_mode == ROOM_LIGHTING_MODE_STAY_OFF
+    assert c_lounge.lighting_mode == ROOM_LIGHTING_MODE_AUTO
+
+    # 2) Non-sticky single-room -> source='room', auto-resets after vacancy
+    await handler(
+        SimpleNamespace(data={"mode": "Stay Off", "room_name": "Lounge", "sticky": False})
+    )
+    assert c_lounge.lighting_mode == ROOM_LIGHTING_MODE_STAY_OFF
+    assert c_lounge.lighting_mode_source == "room"
+    assert c_lounge.check_lighting_mode_auto_reset(now_ts=1000.0) is False
+    assert c_lounge.check_lighting_mode_auto_reset(now_ts=3000.0) is True
+    assert c_lounge.lighting_mode == ROOM_LIGHTING_MODE_AUTO
+
+    # 3) Floor filter -> Auto resets upstairs back to Auto
+    res_floor = await handler(SimpleNamespace(data={"mode": "Auto", "floor": "upstairs"}))
+    assert set(res_floor["updated_rooms"]) == {"Master Bedroom", "Guest Room"}
+    assert c_bedroom.lighting_mode == ROOM_LIGHTING_MODE_AUTO
+    assert c_guest.lighting_mode == ROOM_LIGHTING_MODE_AUTO
