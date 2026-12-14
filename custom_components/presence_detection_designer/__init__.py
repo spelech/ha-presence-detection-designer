@@ -415,6 +415,56 @@ async def async_setup(hass: Any, config: dict[str, Any]) -> bool:
 
         return {"updated": updated_ids, "not_found": not_found}
 
+    async def handle_set_lighting_mode(call: Any) -> dict[str, Any]:
+        """Set lighting mode (Auto/Stay Off/Stay On/Paused) for one, several, or all rooms."""
+        from .select import resolve_room_lighting_scope
+
+        raw_mode = call.data.get("mode", "Auto")
+        sticky = bool(call.data.get("sticky", True))
+        entry_id = call.data.get("entry_id")
+        floor_filter = str(call.data.get("floor") or "").strip().lower()
+
+        raw_rooms = call.data.get("room_name")
+        if isinstance(raw_rooms, str):
+            room_filters = {raw_rooms.strip().lower()} if raw_rooms.strip() else set()
+        elif isinstance(raw_rooms, (list, tuple, set)):
+            room_filters = {str(r).strip().lower() for r in raw_rooms if str(r).strip()}
+        else:
+            room_filters = set()
+
+        floorplan: dict[str, Any] = {}
+        if floor_filter:
+            store = await async_get_store(hass)
+            floorplan = store.get_floorplan()
+
+        source = "schedule" if sticky else "room"
+        updated_rooms: list[str] = []
+        applied_mode = str(raw_mode)
+
+        for eid, coordinator in hass.data[DOMAIN].items():
+            if not isinstance(coordinator, RoomPresenceCoordinator):
+                continue
+            if entry_id and eid != entry_id:
+                continue
+            if room_filters and coordinator.room_name.strip().lower() not in room_filters:
+                continue
+            if floor_filter:
+                scope = resolve_room_lighting_scope(
+                    coordinator.room_name, coordinator.config, floorplan
+                )
+                if scope != floor_filter:
+                    continue
+            applied_mode = coordinator.set_lighting_mode(raw_mode, source=source)
+            coordinator.async_update_listeners()
+            updated_rooms.append(coordinator.room_name)
+
+        return {
+            "mode": applied_mode,
+            "sticky": sticky,
+            "source": source,
+            "updated_rooms": updated_rooms,
+        }
+
     if hasattr(hass, "services") and not hass.services.has_service(DOMAIN, "verify_presence"):
         _register_service(hass, "verify_presence", handle_verify_presence)
         _register_service(hass, "force_refresh", handle_force_refresh)
@@ -422,6 +472,12 @@ async def async_setup(hass: Any, config: dict[str, Any]) -> bool:
         _register_service(hass, "clear_manual_intent", handle_clear_manual_intent)
         _register_service(hass, "set_house_occupant_count", handle_set_house_occupant_count)
         _register_service(hass, "reset_vacancy", handle_reset_vacancy)
+        _register_service(
+            hass,
+            "set_lighting_mode",
+            handle_set_lighting_mode,
+            supports_optional_response=True,
+        )
         _register_service(
             hass,
             "set_proxy_calibration",

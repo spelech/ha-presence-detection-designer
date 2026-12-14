@@ -441,7 +441,7 @@ class RoomPresenceCoordinator:
                 canonical = opt
                 break
         norm_source = str(source or "room").strip().lower()
-        if norm_source not in ("room", "floor", "exterior", "house"):
+        if norm_source not in ("room", "floor", "exterior", "house", "schedule"):
             norm_source = "room"
         if canonical == ROOM_LIGHTING_MODE_AUTO:
             norm_source = "room"

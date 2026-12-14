@@ -243,3 +243,45 @@ set_proxy_calibration:
       required: false
       selector:
         object:
+
+set_lighting_mode:
+  name: Set Lighting Mode
+  description: Set the PDD Lighting Mode (Auto, Stay Off, Stay On, Paused) for one or more rooms or an entire floor. Defaults to sticky=true so scheduled changes do not auto-reset after 30 minutes of vacancy.
+  fields:
+    mode:
+      name: Mode
+      description: Target lighting mode.
+      required: true
+      default: Auto
+      selector:
+        select:
+          options:
+            - Auto
+            - Stay Off
+            - Stay On
+            - Paused
+    room_name:
+      name: Room Name(s)
+      description: Optional room name (e.g. Master Bedroom) or list of room names. Leave empty to target all rooms (or filter by floor/entry_id).
+      required: false
+      selector:
+        object:
+    floor:
+      name: Floor / Scope
+      description: Optional floor or scope filter (e.g. main, upstairs, basement, exterior).
+      required: false
+      selector:
+        text:
+    entry_id:
+      name: Config Entry ID
+      description: Optional config entry ID for a specific room.
+      required: false
+      selector:
+        text:
+    sticky:
+      name: Sticky (Disable Vacancy Auto-Reset)
+      description: When true (default), sets lighting_mode_source to 'schedule' so the mode stays active until explicitly changed. Set to false to allow the 30-minute vacancy auto-reset.
+      required: false
+      default: true
+      selector:
+        boolean:
