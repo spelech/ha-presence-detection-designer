@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/spelech/ha-presence-detection-designer/compare/v0.13.0...v0.14.0) (2026-12-14)
+
+
+### Features
+
+* **lighting_mode:** add set_lighting_mode service with sticky scheduling ([#70](https://github.com/spelech/ha-presence-detection-designer/issues/70)) ([e3a3d17](https://github.com/spelech/ha-presence-detection-designer/commit/e3a3d1740a88d628b54fe0db31a5c74147de778b))
+
 ## [0.13.0](https://github.com/spelech/ha-presence-detection-designer/compare/v0.12.1...v0.13.0) (2026-12-13)
 
 
