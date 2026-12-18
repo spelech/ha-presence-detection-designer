@@ -498,6 +498,12 @@ class RoomPresenceCoordinator:
         """Advance deadline clock for virtual/non-timer environments and update cooling listeners."""
         if self.check_lighting_mode_auto_reset():
             self.async_update_listeners()
+        if (
+            self.actuation_tracker is not None
+            and not self.state_machine.is_present
+            and self.actuation_tracker.check_vacate_grace_expiry()
+        ):
+            self.async_update_listeners()
         if is_coupled_hmm_active(self):
             evaluate_coordinator_hmm(self)
             return

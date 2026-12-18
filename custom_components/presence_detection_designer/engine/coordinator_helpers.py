@@ -76,7 +76,9 @@ def apply_coordinator_config_fields(
     coord.area_id = config.get(CONF_AREA_ID)
     coord.boundary_entities = list(config.get(CONF_BOUNDARY_ENTITIES, []) or [])
     coord.trigger_entities = list(config.get(CONF_TRIGGER_ENTITIES, []) or [])
-    coord.monitored_actuator_entities = resolve_room_actuator_entities(coord.room_name, config)
+    coord.monitored_actuator_entities = resolve_room_actuator_entities(
+        coord.room_name, config, hass=getattr(coord, "hass", None)
+    )
     coord.connected_rooms = [str(r) for r in (config.get(CONF_CONNECTED_ROOMS, []) or []) if r]
     coord.conditions = list(config.get(CONF_SUSTAINING_CONDITIONS, []) or [])
 

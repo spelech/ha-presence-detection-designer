@@ -272,15 +272,17 @@ def dispatch_presence_transition(coord: Any) -> None:
 
     now_ts = time.time()
     duration_sec: float | None = None
+    tracker = getattr(coord, "actuation_tracker", None)
     if to_state == "occupied":
         coord._occupied_start_time = now_ts
+        if tracker is not None:
+            tracker.on_room_occupied()
     else:
         if coord._occupied_start_time is not None:
             duration_sec = now_ts - coord._occupied_start_time
             coord._occupied_start_time = None
-        tracker = getattr(coord, "actuation_tracker", None)
         if tracker is not None:
-            tracker.on_room_vacated()
+            tracker.on_room_vacated(now_ts=now_ts)
 
     est = coord.last_spatial_estimate if isinstance(coord.last_spatial_estimate, dict) else {}
     tracker_obj = getattr(coord, "actuation_tracker", None)

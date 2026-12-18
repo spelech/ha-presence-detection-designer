@@ -199,9 +199,18 @@ def test_coordinator_google_assistant_manual_off_and_auto_latch_prevention():
     assert attrs["last_manual_entity"] == "light.office_lights"
     assert occ_sensor.extra_state_attributes["manual_off_suppressed"] is True
 
-    # 3. When room vacates, manual_intent automatically resets to 'auto'
+    # 3. Brief dark/IR vacant dip (< 60s after manual off) preserves manual_off_suppressed
     coord._previous_presence = True
     coord.state_machine.force_clear()
+    coord.async_update_listeners()
+    assert bin_sensor.extra_state_attributes["manual_intent"] == "manual_off_suppressed"
+    assert bin_sensor.extra_state_attributes["manual_off_suppressed"] is True
+
+    # 4. Once sustained vacancy passes the 60s grace window, manual_intent resets to 'auto'
+    expired = coord.actuation_tracker.check_vacate_grace_expiry(
+        now_ts=(coord.actuation_tracker.last_manual_ts or 0.0) + 61.0
+    )
+    assert expired is True
     coord.async_update_listeners()
     assert bin_sensor.extra_state_attributes["manual_intent"] == "auto"
     assert bin_sensor.extra_state_attributes["manual_off_suppressed"] is False
@@ -259,3 +268,117 @@ def test_manual_off_in_vacant_room_and_automation_group_echo_do_not_suppress():
     assert res_real["is_manual"] is True
     assert res_real["manual_off_suppressed"] is True
     assert tracker.manual_intent == "manual_off_suppressed"
+
+
+def test_resolve_room_actuator_entities_discovers_area_and_device_inherited_lights(monkeypatch):
+    """CAUSAL-01: resolve_room_actuator_entities discovers enabled area lights (including
+    device-inherited areas on HA's UserDict EntityRegistryItems) while skipping diagnostic/disabled.
+    """
+    from collections import UserDict
+    from types import SimpleNamespace
+
+    from homeassistant.helpers import device_registry as dr
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.presence_detection_designer.engine.causal_context import (
+        resolve_room_actuator_entities,
+    )
+
+    fake_devices = {
+        "dev_lamp": SimpleNamespace(id="dev_lamp", area_id="area_basement_play"),
+        "dev_other": SimpleNamespace(id="dev_other", area_id="area_other"),
+    }
+    fake_entities = UserDict(
+        {
+            "light.play_area_lights": SimpleNamespace(
+                area_id="area_basement_play",
+                device_id=None,
+                disabled_by=None,
+                entity_category=None,
+            ),
+            "light.basement_table_lamp": SimpleNamespace(
+                area_id=None,
+                device_id="dev_lamp",
+                disabled_by=None,
+                entity_category=None,
+            ),
+            "light.nfc_status_led": SimpleNamespace(
+                area_id=None,
+                device_id="dev_lamp",
+                disabled_by=None,
+                entity_category="diagnostic",
+            ),
+            "light.disabled_lamp": SimpleNamespace(
+                area_id="area_basement_play",
+                device_id=None,
+                disabled_by="user",
+                entity_category=None,
+            ),
+            "light.other_room_lamp": SimpleNamespace(
+                area_id=None,
+                device_id="dev_other",
+                disabled_by=None,
+                entity_category=None,
+            ),
+            "binary_sensor.basement_motion": SimpleNamespace(
+                area_id="area_basement_play",
+                device_id=None,
+                disabled_by=None,
+                entity_category=None,
+            ),
+        }
+    )
+
+    monkeypatch.setattr(er, "async_get", lambda _hass: SimpleNamespace(entities=fake_entities))
+    monkeypatch.setattr(
+        dr, "async_get", lambda _hass: SimpleNamespace(async_get=lambda did: fake_devices.get(did))
+    )
+
+    found = resolve_room_actuator_entities(
+        "Basement Play Area",
+        {"area_id": "area_basement_play"},
+        hass=SimpleNamespace(),
+    )
+    assert "light.play_area_lights" in found
+    assert "light.basement_table_lamp" in found
+    assert "light.nfc_status_led" not in found
+    assert "light.disabled_lamp" not in found
+    assert "light.other_room_lamp" not in found
+    assert "binary_sensor.basement_motion" not in found
+
+
+def test_manual_off_vacate_grace_survives_brief_ir_dip_and_resets_after_grace():
+    """CAUSAL-01: brief vacant dip (< 60s) right after manual off preserves suppression;
+    re-occupancy clears the pending timer; sustained vacancy >= 60s resets to 'auto'.
+    """
+    from custom_components.presence_detection_designer.engine.causal_context import (
+        GOOGLE_ASSISTANT_USER_IDS,
+        RoomActuationTracker,
+    )
+
+    tracker = RoomActuationTracker(manual_off_vacate_grace_sec=60.0)
+    ga_user = next(iter(GOOGLE_ASSISTANT_USER_IDS))
+
+    res = tracker.handle_actuator_event(
+        entity_id="light.basement_table_lamp",
+        old_state=_make_state("on"),
+        new_state=_make_state("off", user_id=ga_user),
+        room_is_occupied=True,
+        now_ts=1000.0,
+    )
+    assert res["manual_off_suppressed"] is True
+
+    # Brief dark/IR camera dropout 27s later -> stays suppressed
+    tracker.on_room_vacated(now_ts=1027.0)
+    assert tracker.manual_intent == "manual_off_suppressed"
+    assert tracker.as_attributes()["manual_off_suppressed"] is True
+
+    # Re-occupied 7s later -> cancels pending vacate timer, stays suppressed
+    tracker.on_room_occupied()
+    assert tracker.check_vacate_grace_expiry(now_ts=1080.0) is False
+    assert tracker.manual_intent == "manual_off_suppressed"
+
+    # Room genuinely vacates after the 60s window -> resets immediately to 'auto'
+    tracker.on_room_vacated(now_ts=1090.0)
+    assert tracker.manual_intent == "auto"
+    assert tracker.as_attributes()["manual_off_suppressed"] is False
