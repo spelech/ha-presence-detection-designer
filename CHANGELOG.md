@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/spelech/ha-presence-detection-designer/compare/v0.14.0...v0.14.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* align HMM-04/06/08 PIR entry, walkby escape hatches, and multi-occupant drain ([#72](https://github.com/spelech/ha-presence-detection-designer/issues/72)) ([8db8da3](https://github.com/spelech/ha-presence-detection-designer/commit/8db8da3410d97390ee7089807a089dfb332c4570))
+
 ## [0.14.0](https://github.com/spelech/ha-presence-detection-designer/compare/v0.13.0...v0.14.0) (2026-12-14)
 
 
