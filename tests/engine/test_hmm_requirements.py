@@ -386,3 +386,124 @@ def test_hmm07_laundry_room_not_transit_holds_while_pir_latched_and_retriggers()
     assert "binary_sensor.master_bedroom_cell_motion_detection" not in fast_ids
     assert "binary_sensor.master_bedroom_motion_alarm" not in fast_ids
     assert "binary_sensor.master_bedroom_person_detection" not in fast_ids
+
+
+@pytest.mark.requirement("HMM-06", category="HMM", req_type="PositiveFeature")
+def test_hmm06_dead_end_walkby_latched_bleed_blocked_and_second_pulse_enters() -> None:
+    """HMM-06 contract: a single latched walk-by bleed stays suppressed across its hardware
+    cooldown (e.g. 15s), while a genuine second pulse after the 8s walk-by window enters cleanly
+    without requiring EKF.
+    """
+    fp = load_golden_floorplan()
+    cfgs = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
+    topo = HouseTopologyModel(fp, cfgs)
+
+    # 1) Realistic 15s hardware-latched walk-by bleed while occupant walks into Master Bedroom
+    engine_bleed = HouseHMMEngine(topology=topo)
+    engine_bleed.occupied["Master Bedroom"] = True
+    engine_bleed.log_odds["Master Bedroom"] = 3.0
+    b_states = {"binary_sensor.upstairs_hallway_motion_occupancy": "on"}
+    ts_b, snaps_b = _step_seconds(engine_bleed, b_states, 9000.0, 2)
+    assert snaps_b["Upstairs Hallway & Stairs"].is_occupied is True
+
+    # Guest Room PIR bleeds during walk-by and stays hardware-latched ON for 15s
+    b_states["binary_sensor.guest_room_motion_occupancy"] = "on"
+    b_states["binary_sensor.master_bedroom_walkway_person_occupancy"] = "on"
+    for _ in range(15):
+        ts_b, snaps_b = _step_seconds(engine_bleed, b_states, ts_b, 1)
+        assert snaps_b["Guest Room"].is_occupied is False
+
+    # 2) Second pulse escape hatch after >8s without new hallway motion (no EKF)
+    engine_pulse = HouseHMMEngine(topology=topo)
+    engine_pulse.occupied["Master Bedroom"] = True
+    engine_pulse.log_odds["Master Bedroom"] = 3.0
+    p_states = {"binary_sensor.upstairs_hallway_motion_occupancy": "on"}
+    ts_p, _ = _step_seconds(engine_pulse, p_states, 9500.0, 2)
+    p_states["binary_sensor.upstairs_hallway_motion_occupancy"] = "off"
+    p_states["binary_sensor.guest_room_motion_occupancy"] = "on"
+    ts_p, snaps_p = _step_seconds(engine_pulse, p_states, ts_p, 2)
+    assert snaps_p["Guest Room"].is_occupied is False
+
+    # First pulse clears; >8s elapses since hallway fresh trigger; second pulse enters on tick 1
+    p_states["binary_sensor.guest_room_motion_occupancy"] = "off"
+    ts_p, _ = _step_seconds(engine_pulse, p_states, ts_p, 7)
+    p_states["binary_sensor.guest_room_motion_occupancy"] = "on"
+    ts_p, snaps_p = _step_seconds(engine_pulse, p_states, ts_p, 1)
+    assert snaps_p["Guest Room"].is_occupied is True
+    assert snaps_p["Guest Room"].probability >= snaps_p["Guest Room"].recommended_lighting_threshold
+
+
+@pytest.mark.requirement("HMM-04", category="HMM", req_type="PositiveFeature")
+def test_hmm04_pir_entry_policy_governs_tick1_solo_rise() -> None:
+    """HMM-04 + PR #60 PIREntryPolicy contract: SOLO_ALLOWED PIRs (including full-camera
+    sleep rooms) cross theta_enter on tick 1, while CORROBORATION_REQUIRED PIRs do not solo-enter.
+    """
+    fp = load_golden_floorplan()
+    cfgs = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
+    topo = HouseTopologyModel(fp, cfgs)
+
+    # Full-camera sleep room (SOLO_ALLOWED) enters on tick 1 when PIR leads Frigate
+    engine_sleep = HouseHMMEngine(topology=topo)
+    _, snaps_sleep = _step_seconds(
+        engine_sleep, {"binary_sensor.master_bedroom_motion_occupancy": "on"}, 10000.0, 1
+    )
+    assert snaps_sleep["Master Bedroom"].is_occupied is True
+
+    # Full-camera standard room (CORROBORATION_REQUIRED) still cannot solo-enter on cold PIR
+    engine_std = HouseHMMEngine(topology=topo)
+    _, snaps_std = _step_seconds(
+        engine_std, {"binary_sensor.living_room_motion_occupancy": "on"}, 10500.0, 1
+    )
+    assert snaps_std["Living Room"].is_occupied is False
+
+    # Non-open-plan ADJACENT_SPILLOVER rooms (PR #60 spec) default to SOLO_ALLOWED
+    engine_spill = HouseHMMEngine(topology=topo)
+    _, snaps_bath = _step_seconds(
+        engine_spill, {"binary_sensor.master_bathroom_motion_occupancy": "on"}, 11000.0, 1
+    )
+    assert snaps_bath["Master Bathroom"].camera_scope == "adjacent_spillover"
+    assert snaps_bath["Master Bathroom"].is_open_plan is False
+    assert snaps_bath["Master Bathroom"].is_occupied is True
+
+
+@pytest.mark.requirement("HMM-08", category="HMM", req_type="PositiveFeature")
+def test_hmm08_preexisting_neighbor_camera_does_not_fast_drain_tentative_entry() -> None:
+    """HMM-08 multi-occupant contract: someone already sitting on an adjacent room's camera
+    before a tentative entry must NOT trigger the -0.45/s contradiction drain on the new room.
+    """
+    fp = load_golden_floorplan()
+    cfgs = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
+    topo = HouseTopologyModel(fp, cfgs)
+    engine = HouseHMMEngine(topology=topo)
+
+    # Person A is already seated on the Family Room couch before Person B enters Kitchen
+    states = {"binary_sensor.family_room_couch_person_occupancy": "on"}
+    ts, snaps = _step_seconds(engine, states, 12000.0, 10)
+    assert snaps["Family Room"].is_occupied is True
+
+    # Person B enters Kitchen (single PIR pulse -> tentative, entry_confirmed=False)
+    states["binary_sensor.kitchen_motion_occupancy"] = "on"
+    ts, snaps = _step_seconds(engine, states, ts, 2)
+    assert snaps["Kitchen"].is_occupied is True
+    assert snaps["Kitchen"].entry_confirmed is False
+
+    # Kitchen PIR resets while Person A remains stationary on Family Room couch;
+    # Kitchen must NOT get slammed by -0.45/s contradiction drain within 8s.
+    states["binary_sensor.kitchen_motion_occupancy"] = "off"
+    ts, snaps = _step_seconds(engine, states, ts, 8)
+    assert snaps["Kitchen"].is_occupied is True
+    assert snaps["Kitchen"].fast_correction_clear is False
+
+    # Positive path: a NEW camera rise in Family Room AFTER Kitchen's tentative entry
+    # DOES trigger fast contradiction drain with fast_correction_clear=True.
+    engine_new = HouseHMMEngine(topology=topo)
+    n_states = {"binary_sensor.kitchen_motion_occupancy": "on"}
+    ts_n, snaps_n = _step_seconds(engine_new, n_states, 13000.0, 2)
+    assert snaps_n["Kitchen"].is_occupied is True
+    assert snaps_n["Kitchen"].entry_confirmed is False
+
+    n_states["binary_sensor.kitchen_motion_occupancy"] = "off"
+    n_states["binary_sensor.family_room_couch_person_occupancy"] = "on"
+    ts_n, snaps_n = _step_seconds(engine_new, n_states, ts_n, 8)
+    assert snaps_n["Kitchen"].is_occupied is False
+    assert snaps_n["Kitchen"].fast_correction_clear is True

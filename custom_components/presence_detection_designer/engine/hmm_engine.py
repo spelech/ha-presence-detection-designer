@@ -473,7 +473,6 @@ class HouseHMMEngine:
         for r in rooms:
             p_ekf_r, _ = ekf_probs[r]
             profile = topo.room_role_profiles[r]
-            cam_scope = topo.room_camera_scope[r]
             is_open_plan = topo.is_open_plan[r]
             open_group = topo.open_plan_groups[r]
             open_group_pet = is_open_plan and self._is_open_plan_group_pet_active(
@@ -517,21 +516,21 @@ class HouseHMMEngine:
             )
             for pir, pet_here, age in clean_on_pirs:
                 spills = topo.pir_spillover.get(pir.entity_id, {})
+                pir_rise_ts = self._last_rise_ts.get(pir.entity_id, now_ts)
+                in_hallway_walkby_window = any(
+                    sp_room in topo.connected_rooms.get(r, ())
+                    and sp_room in topo.transit_rooms
+                    and -1.0 <= (pir_rise_ts - self.last_fresh_trigger_ts.get(sp_room, -1e9)) <= 8.0
+                    for sp_room in spills
+                )
                 dead_end_walkby = (
                     not self.occupied[r]
+                    and not multi_pir_corrob
                     and r not in topo.transit_rooms
                     and topo.room_is_dead_end.get(r, False)
                     and not topo.room_has_high_value_sensor.get(r, True)
                     and bool(spills)
-                    and any(
-                        sp_room in topo.connected_rooms.get(r, ())
-                        and sp_room in topo.transit_rooms
-                        and (
-                            (now_ts - self.last_fresh_trigger_ts.get(sp_room, -1e9)) <= 8.0
-                            or self.occupied.get(sp_room, False)
-                        )
-                        for sp_room in spills
-                    )
+                    and in_hallway_walkby_window
                     and p_ekf_r < EKF_CONFIRMED_THRESHOLD
                 )
                 pir_self_corrob = not pet_here and (
@@ -598,13 +597,15 @@ class HouseHMMEngine:
                     if nb_active and age <= 1.0 and atten >= 0.65:
                         step_llr += 1.55 if is_open_plan else 0.85
                     if age <= 1.0 and atten >= 0.45:
-                        # HMM-04: Fresh primary PIR rises evaluate from at least _L_PRIOR
-                        # so open-plan and partial-camera rooms trigger promptly without waiting for Frigate.
+                        # HMM-04: Fresh primary PIR rises evaluate from at least _L_PRIOR;
+                        # SOLO_ALLOWED PIRs and low-sensor rooms receive primary rise gain
+                        # so clean rises cross theta_enter on tick 1.
                         self.log_odds[r] = max(self.log_odds[r], _L_PRIOR)
-                        if not topo.room_has_high_value_sensor.get(r, True):
+                        if (
+                            pir.entry_policy == PIREntryPolicy.SOLO_ALLOWED
+                            or not topo.room_has_high_value_sensor.get(r, True)
+                        ):
                             step_llr *= 1.75
-                        elif cam_scope == CameraCoverageScope.ADJACENT_SPILLOVER and is_open_plan:
-                            step_llr *= 1.55
                     self.log_odds[r] += step_llr
                     if (
                         self.occupied[r]
@@ -786,7 +787,11 @@ class HouseHMMEngine:
                 and (now_ts - self.entered_at[r]) >= 4.0
             ):
                 nb_primary = any(
-                    fresh_human_room[nb] or cam_active_room.get(nb, False)
+                    fresh_human_room[nb]
+                    or (
+                        cam_active_room.get(nb, False)
+                        and self.last_fresh_trigger_ts.get(nb, -1e9) > self.entered_at[r]
+                    )
                     for nb in topo.connected_rooms[r]
                 )
                 if self._is_camera_clear(r, states) or nb_primary:
