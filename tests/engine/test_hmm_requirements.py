@@ -389,32 +389,29 @@ def test_hmm07_laundry_room_not_transit_holds_while_pir_latched_and_retriggers()
 
 
 @pytest.mark.requirement("HMM-06", category="HMM", req_type="PositiveFeature")
-def test_hmm06_dead_end_walkby_escape_hatches_sustained_and_second_pulse() -> None:
-    """HMM-06 contract: walk-by bleed (<=8s) is suppressed, while sustained motion and
-    a second pulse after the 8s window both enter cleanly without requiring EKF.
+def test_hmm06_dead_end_walkby_latched_bleed_blocked_and_second_pulse_enters() -> None:
+    """HMM-06 contract: a single latched walk-by bleed stays suppressed across its hardware
+    cooldown (e.g. 15s), while a genuine second pulse after the 8s walk-by window enters cleanly
+    without requiring EKF.
     """
     fp = load_golden_floorplan()
     cfgs = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
     topo = HouseTopologyModel(fp, cfgs)
 
-    # 1) Sustained motion escape hatch (no EKF, hallway still occupied in decay window)
-    engine_sust = HouseHMMEngine(topology=topo)
-    engine_sust.occupied["Master Bedroom"] = True
-    engine_sust.log_odds["Master Bedroom"] = 3.0
-    states = {"binary_sensor.upstairs_hallway_motion_occupancy": "on"}
-    ts, snaps = _step_seconds(engine_sust, states, 9000.0, 2)
-    assert snaps["Upstairs Hallway & Stairs"].is_occupied is True
+    # 1) Realistic 15s hardware-latched walk-by bleed while occupant walks into Master Bedroom
+    engine_bleed = HouseHMMEngine(topology=topo)
+    engine_bleed.occupied["Master Bedroom"] = True
+    engine_bleed.log_odds["Master Bedroom"] = 3.0
+    b_states = {"binary_sensor.upstairs_hallway_motion_occupancy": "on"}
+    ts_b, snaps_b = _step_seconds(engine_bleed, b_states, 9000.0, 2)
+    assert snaps_b["Upstairs Hallway & Stairs"].is_occupied is True
 
-    # Brief 2s overlap stays vacant (walk-by suppression active)
-    states["binary_sensor.guest_room_motion_occupancy"] = "on"
-    ts, snaps = _step_seconds(engine_sust, states, ts, 2)
-    assert snaps["Guest Room"].is_occupied is False
-
-    # Sustained PIR motion inside room (no new hallway rise) lifts suppression
-    states["binary_sensor.upstairs_hallway_motion_occupancy"] = "off"
-    ts, snaps = _step_seconds(engine_sust, states, ts, 2)
-    assert snaps["Guest Room"].is_occupied is True
-    assert snaps["Guest Room"].probability >= snaps["Guest Room"].recommended_lighting_threshold
+    # Guest Room PIR bleeds during walk-by and stays hardware-latched ON for 15s
+    b_states["binary_sensor.guest_room_motion_occupancy"] = "on"
+    b_states["binary_sensor.master_bedroom_walkway_person_occupancy"] = "on"
+    for _ in range(15):
+        ts_b, snaps_b = _step_seconds(engine_bleed, b_states, ts_b, 1)
+        assert snaps_b["Guest Room"].is_occupied is False
 
     # 2) Second pulse escape hatch after >8s without new hallway motion (no EKF)
     engine_pulse = HouseHMMEngine(topology=topo)
@@ -433,6 +430,7 @@ def test_hmm06_dead_end_walkby_escape_hatches_sustained_and_second_pulse() -> No
     p_states["binary_sensor.guest_room_motion_occupancy"] = "on"
     ts_p, snaps_p = _step_seconds(engine_pulse, p_states, ts_p, 1)
     assert snaps_p["Guest Room"].is_occupied is True
+    assert snaps_p["Guest Room"].probability >= snaps_p["Guest Room"].recommended_lighting_threshold
 
 
 @pytest.mark.requirement("HMM-04", category="HMM", req_type="PositiveFeature")
@@ -495,3 +493,17 @@ def test_hmm08_preexisting_neighbor_camera_does_not_fast_drain_tentative_entry()
     ts, snaps = _step_seconds(engine, states, ts, 8)
     assert snaps["Kitchen"].is_occupied is True
     assert snaps["Kitchen"].fast_correction_clear is False
+
+    # Positive path: a NEW camera rise in Family Room AFTER Kitchen's tentative entry
+    # DOES trigger fast contradiction drain with fast_correction_clear=True.
+    engine_new = HouseHMMEngine(topology=topo)
+    n_states = {"binary_sensor.kitchen_motion_occupancy": "on"}
+    ts_n, snaps_n = _step_seconds(engine_new, n_states, 13000.0, 2)
+    assert snaps_n["Kitchen"].is_occupied is True
+    assert snaps_n["Kitchen"].entry_confirmed is False
+
+    n_states["binary_sensor.kitchen_motion_occupancy"] = "off"
+    n_states["binary_sensor.family_room_couch_person_occupancy"] = "on"
+    ts_n, snaps_n = _step_seconds(engine_new, n_states, ts_n, 8)
+    assert snaps_n["Kitchen"].is_occupied is False
+    assert snaps_n["Kitchen"].fast_correction_clear is True

@@ -520,26 +520,12 @@ class HouseHMMEngine:
                 in_hallway_walkby_window = any(
                     sp_room in topo.connected_rooms.get(r, ())
                     and sp_room in topo.transit_rooms
-                    and (now_ts - self.last_fresh_trigger_ts.get(sp_room, -1e9)) <= 8.0
+                    and -1.0 <= (pir_rise_ts - self.last_fresh_trigger_ts.get(sp_room, -1e9)) <= 8.0
                     for sp_room in spills
-                )
-                sustained_dead_end_entry = (
-                    not self.occupied[r]
-                    and r not in topo.transit_rooms
-                    and topo.room_is_dead_end.get(r, False)
-                    and not topo.room_has_high_value_sensor.get(r, True)
-                    and bool(spills)
-                    and 2.5 <= age <= 15.0
-                    and not any(
-                        sp_room in topo.connected_rooms.get(r, ())
-                        and sp_room in topo.transit_rooms
-                        and self.last_fresh_trigger_ts.get(sp_room, -1e9) > pir_rise_ts
-                        for sp_room in spills
-                    )
                 )
                 dead_end_walkby = (
                     not self.occupied[r]
-                    and not sustained_dead_end_entry
+                    and not multi_pir_corrob
                     and r not in topo.transit_rooms
                     and topo.room_is_dead_end.get(r, False)
                     and not topo.room_has_high_value_sensor.get(r, True)
@@ -607,15 +593,13 @@ class HouseHMMEngine:
                 key = (pir.entity_id, r)
                 if self._applied_sec_bucket.get(key) != sec_bucket:
                     self._applied_sec_bucket[key] = sec_bucket
-                    is_fresh_entry = age <= 1.0 or sustained_dead_end_entry
-                    eff_latch = 1.0 if sustained_dead_end_entry else w_latch
-                    step_llr = pir_llr * (1.15 if is_fresh_entry else 0.45) * eff_latch * atten
-                    if nb_active and is_fresh_entry and atten >= 0.65:
+                    step_llr = pir_llr * (0.45 if age > 1.0 else 1.15) * w_latch * atten
+                    if nb_active and age <= 1.0 and atten >= 0.65:
                         step_llr += 1.55 if is_open_plan else 0.85
-                    if is_fresh_entry and atten >= 0.45:
-                        # HMM-04: Fresh primary PIR rises (and confirmed sustained dead-end
-                        # entries) evaluate from at least _L_PRIOR; SOLO_ALLOWED PIRs receive
-                        # primary rise gain so clean rises cross theta_enter on tick 1.
+                    if age <= 1.0 and atten >= 0.45:
+                        # HMM-04: Fresh primary PIR rises evaluate from at least _L_PRIOR;
+                        # SOLO_ALLOWED PIRs and low-sensor rooms receive primary rise gain
+                        # so clean rises cross theta_enter on tick 1.
                         self.log_odds[r] = max(self.log_odds[r], _L_PRIOR)
                         if (
                             pir.entry_policy == PIREntryPolicy.SOLO_ALLOWED
