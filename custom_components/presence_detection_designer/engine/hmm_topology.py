@@ -719,10 +719,7 @@ class HouseTopologyModel:
                         or not self.room_is_dead_end.get(r, False)
                     )
                 )
-                or (
-                    scope == CameraCoverageScope.ADJACENT_SPILLOVER
-                    and self.is_open_plan.get(r, False)
-                )
+                or scope == CameraCoverageScope.ADJACENT_SPILLOVER
                 or scope == CameraCoverageScope.PARTIAL
             )
             resolved_pirs: list[PIRBinding] = []
