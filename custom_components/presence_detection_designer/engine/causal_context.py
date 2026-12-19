@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import time
 from collections import deque
+from collections.abc import Mapping
 from typing import Any
 
 AUTOMATION_USER_IDS: frozenset[str] = frozenset({"079c79d21ac24735b93682f0f6072f00"})
 GOOGLE_ASSISTANT_USER_IDS: frozenset[str] = frozenset({"e39df6247304480fb6d01b04adc2cd5b"})
 ACTUATOR_DOMAINS: tuple[str, ...] = ("light.", "switch.", "fan.", "cover.", "media_player.")
+DEFAULT_MANUAL_OFF_BOUNDED_VACANCY_SEC: float = 180.0
 
 _ON_STATES: frozenset[str] = frozenset({"on", "playing", "open", "opening"})
 _OFF_STATES: frozenset[str] = frozenset({"off", "idle", "paused", "standby", "closed", "closing"})
@@ -142,6 +144,9 @@ class RoomActuationTracker:
         self.custom_voice_user_ids: set[str] = set(custom_voice_user_ids or set())
         self.custom_automation_user_ids: set[str] = set(custom_automation_user_ids or set())
         self._last_automation_off_ts: float = -1e9
+        self._vacant_since_ts: float | None = None
+        self.last_light_change_ts: float | None = None
+        self.last_light_off_ts: float | None = None
 
     def record_pdd_transition_context(self, context_id: str | None) -> None:
         """Record a Home Assistant Context ID emitted by PDD so downstream actuator reactions are recognized as automated."""
@@ -174,6 +179,13 @@ class RoomActuationTracker:
         is_manual = bool(classification.get("is_manual"))
         ts = now_ts if now_ts is not None else time.time()
 
+        # Record any monitored light transition (manual, voice, or automated) for the
+        # optional light-change camera exposure/IR glitch filter.
+        if entity_id.startswith("light.") and action in ("on", "off"):
+            self.last_light_change_ts = ts
+            if action == "off":
+                self.last_light_off_ts = ts
+
         # Parent light groups often emit a follow-up 'off' state_changed without parent_id
         # immediately after an automation turns off a child light. Treat that echo as automated.
         if (
@@ -200,13 +212,16 @@ class RoomActuationTracker:
             self.last_manual_ts = ts
             if action == "on":
                 self.manual_intent = "manual_on"
+                self._vacant_since_ts = None
             elif action == "off":
                 # Only suppress entry lighting if the room is currently occupied; turning off
                 # lights in an already-vacant room must never latch suppression for the next entry.
                 if room_is_occupied:
                     self.manual_intent = "manual_off_suppressed"
+                    self._vacant_since_ts = None
                 else:
                     self.manual_intent = "auto"
+                    self._vacant_since_ts = None
 
         return {
             **classification,
@@ -215,13 +230,55 @@ class RoomActuationTracker:
             "room_is_occupied": room_is_occupied,
         }
 
-    def on_room_vacated(self) -> None:
-        """Reset manual intent to auto when the room becomes vacant so next entry triggers lights normally."""
+    def on_room_occupied(self) -> None:
+        """Clear pending vacant-timeout timer when the room re-occupies (e.g. after a dark/IR dip)."""
+        self._vacant_since_ts = None
+
+    def on_room_vacated(
+        self,
+        *,
+        corroborated_exit: bool = True,
+        now_ts: float | None = None,
+    ) -> None:
+        """Reset manual intent to auto when a corroborated exit occurred; otherwise defer reset
+        while preserving manual_off_suppressed across uncorroborated dark/IR vacant dips.
+        """
+        if self.manual_intent == "manual_off_suppressed" and not corroborated_exit:
+            self._vacant_since_ts = now_ts if now_ts is not None else time.time()
+            return
         self.manual_intent = "auto"
+        self._vacant_since_ts = None
+
+    def on_corroborated_exit(self) -> bool:
+        """Clear deferred manual_off_suppressed immediately once a connected room or door confirms exit."""
+        if self.manual_intent != "manual_off_suppressed" or self._vacant_since_ts is None:
+            return False
+        self.manual_intent = "auto"
+        self._vacant_since_ts = None
+        return True
+
+    def check_bounded_vacancy_expiry(
+        self,
+        *,
+        max_vacant_sec: float = DEFAULT_MANUAL_OFF_BOUNDED_VACANCY_SEC,
+        now_ts: float | None = None,
+    ) -> bool:
+        """Bounded-liveness fallback: clear deferred manual_off_suppressed if continuously vacant
+        for max_vacant_sec (e.g. the room's inactivity_timeout) with no re-occupancy.
+        """
+        if self.manual_intent != "manual_off_suppressed" or self._vacant_since_ts is None:
+            return False
+        ts = now_ts if now_ts is not None else time.time()
+        if (ts - self._vacant_since_ts) >= max(0.0, float(max_vacant_sec)):
+            self.manual_intent = "auto"
+            self._vacant_since_ts = None
+            return True
+        return False
 
     def clear_manual_intent(self) -> None:
         """Explicitly clear manual intent back to auto."""
         self.manual_intent = "auto"
+        self._vacant_since_ts = None
 
     def is_entity_auto_latched(self, entity_id: str) -> bool:
         """Return True if entity_id was most recently turned on by an automation."""
@@ -239,7 +296,9 @@ class RoomActuationTracker:
         }
 
 
-def resolve_room_actuator_entities(room_name: str, config: dict[str, Any]) -> list[str]:
+def resolve_room_actuator_entities(
+    room_name: str, config: dict[str, Any], hass: Any = None
+) -> list[str]:
     """Return deduplicated list of controllable room actuators (lights, switches, fans, media) to monitor for manual/voice interactions."""
     from ..spatial.spatial_catalog import ROOM_ACTUATOR_ENTITIES
 
@@ -262,6 +321,44 @@ def resolve_room_actuator_entities(room_name: str, config: dict[str, Any]) -> li
         _add(cond)
     for obs in config.get("bayesian_observations", []) or []:
         _add(obs)
+
+    area_id = config.get("area_id")
+    if hass is not None and isinstance(area_id, str) and area_id:
+        try:
+            from homeassistant.helpers import (
+                device_registry as dr,
+            )
+            from homeassistant.helpers import (
+                entity_registry as er,
+            )
+
+            dev_reg = dr.async_get(hass)
+            ent_reg = er.async_get(hass)
+            entities = getattr(ent_reg, "entities", None)
+            if isinstance(entities, Mapping):
+                for eid, entry in entities.items():
+                    if not isinstance(eid, str) or not is_actuator_entity(eid):
+                        continue
+                    if getattr(entry, "disabled_by", None) is not None:
+                        continue
+                    if getattr(entry, "entity_category", None) is not None:
+                        continue
+                    ent_aid = getattr(entry, "area_id", None)
+                    if not isinstance(ent_aid, str) or not ent_aid:
+                        dev_id = getattr(entry, "device_id", None)
+                        if (
+                            isinstance(dev_id, str)
+                            and dev_id
+                            and dev_reg is not None
+                            and callable(getattr(dev_reg, "async_get", None))
+                        ):
+                            dev = dev_reg.async_get(dev_id)
+                            ent_aid = getattr(dev, "area_id", None) if dev is not None else None
+                    if ent_aid == area_id:
+                        _add(eid)
+        except Exception:  # noqa: BLE001
+            pass
+
     return seen
 
 

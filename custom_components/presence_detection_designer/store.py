@@ -502,6 +502,7 @@ class PDDStore:
             "ble_decider_enabled",
             "ekf_floor_stability_v2",
             "pir_validation_enabled",
+            "light_change_camera_filter_enabled",
             "enable_conservation_law",
             "ui_advanced_mode",
         ):
@@ -510,6 +511,11 @@ class PDDStore:
 
         if "pir_candidate_window" in updates and updates["pir_candidate_window"] is not None:
             gs["pir_candidate_window"] = max(3, int(float(updates["pir_candidate_window"])))
+
+        if "light_change_settle_sec" in updates and updates["light_change_settle_sec"] is not None:
+            gs["light_change_settle_sec"] = max(
+                1.0, min(60.0, float(updates["light_change_settle_sec"]))
+            )
 
         raw_mode = updates.get("house_occupancy_mode")
         norm_mode = str(raw_mode).strip().lower() if raw_mode is not None else ""

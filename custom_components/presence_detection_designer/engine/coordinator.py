@@ -498,6 +498,22 @@ class RoomPresenceCoordinator:
         """Advance deadline clock for virtual/non-timer environments and update cooling listeners."""
         if self.check_lighting_mode_auto_reset():
             self.async_update_listeners()
+        if (
+            self.actuation_tracker is not None
+            and not self.state_machine.is_present
+            and self.actuation_tracker.manual_intent == "manual_off_suppressed"
+        ):
+            from .causal_context import DEFAULT_MANUAL_OFF_BOUNDED_VACANCY_SEC
+            from .coordinator_dispatch import has_corroborated_exit
+
+            inactivity_cap = float(
+                self.config.get("inactivity_timeout", DEFAULT_MANUAL_OFF_BOUNDED_VACANCY_SEC)
+            )
+            if (
+                has_corroborated_exit(self, self.actuation_tracker.last_manual_ts)
+                and self.actuation_tracker.on_corroborated_exit()
+            ) or self.actuation_tracker.check_bounded_vacancy_expiry(max_vacant_sec=inactivity_cap):
+                self.async_update_listeners()
         if is_coupled_hmm_active(self):
             evaluate_coordinator_hmm(self)
             return

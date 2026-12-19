@@ -199,7 +199,7 @@ def test_coordinator_google_assistant_manual_off_and_auto_latch_prevention():
     assert attrs["last_manual_entity"] == "light.office_lights"
     assert occ_sensor.extra_state_attributes["manual_off_suppressed"] is True
 
-    # 3. When room vacates, manual_intent automatically resets to 'auto'
+    # 3. Isolated room (no connected_rooms / boundary_entities) resets immediately on vacate
     coord._previous_presence = True
     coord.state_machine.force_clear()
     coord.async_update_listeners()
@@ -259,3 +259,300 @@ def test_manual_off_in_vacant_room_and_automation_group_echo_do_not_suppress():
     assert res_real["is_manual"] is True
     assert res_real["manual_off_suppressed"] is True
     assert tracker.manual_intent == "manual_off_suppressed"
+
+
+def test_resolve_room_actuator_entities_discovers_area_and_device_inherited_lights(monkeypatch):
+    """CAUSAL-01: resolve_room_actuator_entities discovers enabled area lights (including
+    device-inherited areas on HA's UserDict EntityRegistryItems) while skipping diagnostic/disabled.
+    """
+    from collections import UserDict
+    from types import SimpleNamespace
+
+    from homeassistant.helpers import device_registry as dr
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.presence_detection_designer.engine.causal_context import (
+        resolve_room_actuator_entities,
+    )
+
+    fake_devices = {
+        "dev_lamp": SimpleNamespace(id="dev_lamp", area_id="area_basement_play"),
+        "dev_other": SimpleNamespace(id="dev_other", area_id="area_other"),
+    }
+    fake_entities = UserDict(
+        {
+            "light.play_area_lights": SimpleNamespace(
+                area_id="area_basement_play",
+                device_id=None,
+                disabled_by=None,
+                entity_category=None,
+            ),
+            "light.basement_table_lamp": SimpleNamespace(
+                area_id=None,
+                device_id="dev_lamp",
+                disabled_by=None,
+                entity_category=None,
+            ),
+            "light.nfc_status_led": SimpleNamespace(
+                area_id=None,
+                device_id="dev_lamp",
+                disabled_by=None,
+                entity_category="diagnostic",
+            ),
+            "light.disabled_lamp": SimpleNamespace(
+                area_id="area_basement_play",
+                device_id=None,
+                disabled_by="user",
+                entity_category=None,
+            ),
+            "light.other_room_lamp": SimpleNamespace(
+                area_id=None,
+                device_id="dev_other",
+                disabled_by=None,
+                entity_category=None,
+            ),
+            "binary_sensor.basement_motion": SimpleNamespace(
+                area_id="area_basement_play",
+                device_id=None,
+                disabled_by=None,
+                entity_category=None,
+            ),
+        }
+    )
+
+    monkeypatch.setattr(er, "async_get", lambda _hass: SimpleNamespace(entities=fake_entities))
+    monkeypatch.setattr(
+        dr, "async_get", lambda _hass: SimpleNamespace(async_get=lambda did: fake_devices.get(did))
+    )
+
+    found = resolve_room_actuator_entities(
+        "Basement Play Area",
+        {"area_id": "area_basement_play"},
+        hass=SimpleNamespace(),
+    )
+    assert "light.play_area_lights" in found
+    assert "light.basement_table_lamp" in found
+    assert "light.nfc_status_led" not in found
+    assert "light.disabled_lamp" not in found
+    assert "light.other_room_lamp" not in found
+    assert "binary_sensor.basement_motion" not in found
+
+
+def test_manual_off_exit_correlation_preserves_dark_dip_and_clears_on_connected_exit():
+    """CAUSAL-01: uncorroborated dark/IR vacant dip preserves manual_off_suppressed;
+    corroborated exit into a connected room immediately resets to 'auto'; bounded vacancy
+    (inactivity_timeout) provides liveness fallback.
+    """
+    from types import SimpleNamespace
+
+    from custom_components.presence_detection_designer.const import DOMAIN
+    from custom_components.presence_detection_designer.engine.causal_context import (
+        GOOGLE_ASSISTANT_USER_IDS,
+    )
+    from custom_components.presence_detection_designer.engine.coordinator import (
+        RoomPresenceCoordinator,
+    )
+    from custom_components.presence_detection_designer.engine.state_machine import (
+        RoomEvidenceSnapshot,
+    )
+
+    hass = MagicMock()
+    hass.bus = MagicMock()
+    hass.data = {DOMAIN: {}}
+    hass.states = MagicMock()
+    hass.states.get = lambda _eid: None
+
+    basement = RoomPresenceCoordinator(
+        hass,
+        entry_id="basement_play",
+        config={
+            "room_name": "Basement Play Area",
+            "connected_rooms": ["Front Entry"],
+            "inactivity_timeout": 180,
+            "actuator_entities": ["light.basement_table_lamp"],
+        },
+    )
+    entry = RoomPresenceCoordinator(
+        hass,
+        entry_id="front_entry",
+        config={
+            "room_name": "Front Entry",
+            "connected_rooms": ["Basement Play Area"],
+        },
+    )
+    hass.data[DOMAIN]["basement_play"] = basement
+    hass.data[DOMAIN]["front_entry"] = entry
+
+    ga_user = next(iter(GOOGLE_ASSISTANT_USER_IDS))
+
+    # 1. Occupy Basement Play Area and turn off lights via Google Assistant
+    basement.state_machine.apply_evidence(
+        RoomEvidenceSnapshot(
+            active_triggers=frozenset({"binary_sensor.basement_motion_occupancy"}),
+            human_present=True,
+            last_trigger_entity="binary_sensor.basement_motion_occupancy",
+        )
+    )
+    basement._previous_presence = True
+    basement._handle_actuator_change(
+        SimpleNamespace(
+            data={
+                "entity_id": "light.basement_table_lamp",
+                "old_state": _make_state("on"),
+                "new_state": _make_state("off", user_id=ga_user),
+            }
+        )
+    )
+    assert basement.actuation_tracker.manual_intent == "manual_off_suppressed"
+
+    # 2. Dark/IR vacant dip with NO connected room activity -> suppression preserved!
+    basement.state_machine.force_clear()
+    basement.async_update_listeners()
+    assert basement.actuation_tracker.manual_intent == "manual_off_suppressed"
+
+    # Re-occupies 7s later in the dark -> still suppressed (lights won't blast back on)
+    basement.state_machine.apply_evidence(
+        RoomEvidenceSnapshot(
+            active_triggers=frozenset({"binary_sensor.basement_play_floor_person_occupancy"}),
+            human_present=True,
+            last_trigger_entity="binary_sensor.basement_play_floor_person_occupancy",
+        )
+    )
+    basement.async_update_listeners()
+    assert basement.actuation_tracker.manual_intent == "manual_off_suppressed"
+
+    # 3. User actually leaves: Basement vacates, then Front Entry becomes occupied -> resets immediately!
+    basement.state_machine.force_clear()
+    basement.async_update_listeners()
+    assert basement.actuation_tracker.manual_intent == "manual_off_suppressed"
+
+    entry.state_machine.apply_evidence(
+        RoomEvidenceSnapshot(
+            active_triggers=frozenset({"binary_sensor.front_entry_motion"}),
+            human_present=True,
+            last_trigger_entity="binary_sensor.front_entry_motion",
+        )
+    )
+    entry.async_update_listeners()
+    assert basement.actuation_tracker.manual_intent == "auto"
+
+    # 4. Bounded liveness fallback: if no exit sensor fires, continuous vacancy >= inactivity_timeout resets
+    basement.state_machine.apply_evidence(
+        RoomEvidenceSnapshot(
+            active_triggers=frozenset({"binary_sensor.basement_motion_occupancy"}),
+            human_present=True,
+            last_trigger_entity="binary_sensor.basement_motion_occupancy",
+        )
+    )
+    basement.async_update_listeners()
+    basement._handle_actuator_change(
+        SimpleNamespace(
+            data={
+                "entity_id": "light.basement_table_lamp",
+                "old_state": _make_state("on"),
+                "new_state": _make_state("off", user_id=ga_user),
+            }
+        )
+    )
+    basement.state_machine.force_clear()
+    basement.async_update_listeners()
+    assert basement.actuation_tracker.manual_intent == "manual_off_suppressed"
+    vac_ts = basement.actuation_tracker._vacant_since_ts or 0.0
+    assert (
+        basement.actuation_tracker.check_bounded_vacancy_expiry(
+            max_vacant_sec=180.0, now_ts=vac_ts + 179.0
+        )
+        is False
+    )
+    assert (
+        basement.actuation_tracker.check_bounded_vacancy_expiry(
+            max_vacant_sec=180.0, now_ts=vac_ts + 181.0
+        )
+        is True
+    )
+    assert basement.actuation_tracker.manual_intent == "auto"
+
+
+def test_light_change_camera_glitch_filter_toggle_and_settle_window():
+    """CAUSAL-01: toggleable light_change_camera_filter_enabled suppresses uncorroborated
+    camera false triggers after light transitions in vacant rooms and pauses clear-camera
+    drain right after light-off in occupied rooms; disabled toggle preserves raw behavior.
+    """
+    from custom_components.presence_detection_designer.engine.hmm_engine import (
+        HouseHMMEngine,
+        HouseTopologyModel,
+    )
+    from tests.golden.floorplan_snapshot import HOUSE_ROOM_CONFIGS, load_golden_floorplan
+
+    fp = load_golden_floorplan()
+    cfgs = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
+    topo = HouseTopologyModel(fp, cfgs)
+
+    # 1. Vacant room + light just changed -> filter ON blocks uncorroborated camera glitch
+    eng_on = HouseHMMEngine(topology=topo)
+    for t in (2000.0, 2001.0):
+        snaps_on = eng_on.step(
+            now_ts=t,
+            state_getter=lambda e: (
+                "on" if e == "binary_sensor.living_room_couch_person_occupancy" else "off"
+            ),
+            light_change_ts_by_room={"Living Room": 1998.0},
+            light_change_settle_sec=10.0,
+        )
+    assert snaps_on["Living Room"].is_occupied is False
+
+    # Same camera glitch with filter OFF (None map) -> triggers normally
+    eng_off = HouseHMMEngine(topology=topo)
+    for t in (2000.0, 2001.0):
+        snaps_off = eng_off.step(
+            now_ts=t,
+            state_getter=lambda e: (
+                "on" if e == "binary_sensor.living_room_couch_person_occupancy" else "off"
+            ),
+            light_change_ts_by_room=None,
+        )
+    assert snaps_off["Living Room"].is_occupied is True
+
+    # Corroborated by PIR even during light settle window -> still enters promptly
+    eng_corrob = HouseHMMEngine(topology=topo)
+    for t in (2000.0, 2001.0):
+        snaps_corrob = eng_corrob.step(
+            now_ts=t,
+            state_getter=lambda e: (
+                "on"
+                if e
+                in (
+                    "binary_sensor.living_room_couch_person_occupancy",
+                    "binary_sensor.living_room_motion_occupancy",
+                )
+                else "off"
+            ),
+            light_change_ts_by_room={"Living Room": 1998.0},
+            light_change_settle_sec=10.0,
+        )
+    assert snaps_corrob["Living Room"].is_occupied is True
+
+    # 2. Occupied room + light just turned OFF -> filter ON suppresses cam_clear_decay
+    eng_occ_on = HouseHMMEngine(topology=topo)
+    eng_occ_on.occupied["Living Room"] = True
+    eng_occ_on.log_odds["Living Room"] = 0.65
+    eng_occ_on.entered_at["Living Room"] = 1990.0
+    eng_occ_on.entry_confirmed["Living Room"] = True
+    s_keep = eng_occ_on.step(
+        now_ts=2000.0,
+        state_getter=lambda _e: "off",
+        light_off_ts_by_room={"Living Room": 1998.0},
+        light_change_settle_sec=10.0,
+    )
+
+    eng_occ_off = HouseHMMEngine(topology=topo)
+    eng_occ_off.occupied["Living Room"] = True
+    eng_occ_off.log_odds["Living Room"] = 0.65
+    eng_occ_off.entered_at["Living Room"] = 1990.0
+    eng_occ_off.entry_confirmed["Living Room"] = True
+    s_drain = eng_occ_off.step(
+        now_ts=2000.0,
+        state_getter=lambda _e: "off",
+        light_off_ts_by_room=None,
+    )
+    assert s_keep["Living Room"].log_odds > s_drain["Living Room"].log_odds

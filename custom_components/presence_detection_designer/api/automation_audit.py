@@ -12,6 +12,7 @@ Strictly read-only and resilient to mocked Home Assistant registries/states.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from typing import Any
 
 _NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
@@ -163,7 +164,7 @@ def _collect_registry_area_maps(hass: Any) -> tuple[dict[str, str], dict[str, st
         dev_reg = dr.async_get(hass)
         ent_reg = er.async_get(hass)
         entities = getattr(ent_reg, "entities", None)
-        if isinstance(entities, dict):
+        if isinstance(entities, Mapping):
             for eid, entry in entities.items():
                 if not isinstance(eid, str):
                     continue
