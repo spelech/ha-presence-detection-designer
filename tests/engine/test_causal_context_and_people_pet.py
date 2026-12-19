@@ -199,18 +199,9 @@ def test_coordinator_google_assistant_manual_off_and_auto_latch_prevention():
     assert attrs["last_manual_entity"] == "light.office_lights"
     assert occ_sensor.extra_state_attributes["manual_off_suppressed"] is True
 
-    # 3. Brief dark/IR vacant dip (< 60s after manual off) preserves manual_off_suppressed
+    # 3. Isolated room (no connected_rooms / boundary_entities) resets immediately on vacate
     coord._previous_presence = True
     coord.state_machine.force_clear()
-    coord.async_update_listeners()
-    assert bin_sensor.extra_state_attributes["manual_intent"] == "manual_off_suppressed"
-    assert bin_sensor.extra_state_attributes["manual_off_suppressed"] is True
-
-    # 4. Once sustained vacancy passes the 60s grace window, manual_intent resets to 'auto'
-    expired = coord.actuation_tracker.check_vacate_grace_expiry(
-        now_ts=(coord.actuation_tracker.last_manual_ts or 0.0) + 61.0
-    )
-    assert expired is True
     coord.async_update_listeners()
     assert bin_sensor.extra_state_attributes["manual_intent"] == "auto"
     assert bin_sensor.extra_state_attributes["manual_off_suppressed"] is False
@@ -347,38 +338,136 @@ def test_resolve_room_actuator_entities_discovers_area_and_device_inherited_ligh
     assert "binary_sensor.basement_motion" not in found
 
 
-def test_manual_off_vacate_grace_survives_brief_ir_dip_and_resets_after_grace():
-    """CAUSAL-01: brief vacant dip (< 60s) right after manual off preserves suppression;
-    re-occupancy clears the pending timer; sustained vacancy >= 60s resets to 'auto'.
+def test_manual_off_exit_correlation_preserves_dark_dip_and_clears_on_connected_exit():
+    """CAUSAL-01: uncorroborated dark/IR vacant dip preserves manual_off_suppressed;
+    corroborated exit into a connected room immediately resets to 'auto'; bounded vacancy
+    (inactivity_timeout) provides liveness fallback.
     """
+    from types import SimpleNamespace
+
+    from custom_components.presence_detection_designer.const import DOMAIN
     from custom_components.presence_detection_designer.engine.causal_context import (
         GOOGLE_ASSISTANT_USER_IDS,
-        RoomActuationTracker,
+    )
+    from custom_components.presence_detection_designer.engine.coordinator import (
+        RoomPresenceCoordinator,
+    )
+    from custom_components.presence_detection_designer.engine.state_machine import (
+        RoomEvidenceSnapshot,
     )
 
-    tracker = RoomActuationTracker(manual_off_vacate_grace_sec=60.0)
+    hass = MagicMock()
+    hass.bus = MagicMock()
+    hass.data = {DOMAIN: {}}
+    hass.states = MagicMock()
+    hass.states.get = lambda _eid: None
+
+    basement = RoomPresenceCoordinator(
+        hass,
+        entry_id="basement_play",
+        config={
+            "room_name": "Basement Play Area",
+            "connected_rooms": ["Front Entry"],
+            "inactivity_timeout": 180,
+            "actuator_entities": ["light.basement_table_lamp"],
+        },
+    )
+    entry = RoomPresenceCoordinator(
+        hass,
+        entry_id="front_entry",
+        config={
+            "room_name": "Front Entry",
+            "connected_rooms": ["Basement Play Area"],
+        },
+    )
+    hass.data[DOMAIN]["basement_play"] = basement
+    hass.data[DOMAIN]["front_entry"] = entry
+
     ga_user = next(iter(GOOGLE_ASSISTANT_USER_IDS))
 
-    res = tracker.handle_actuator_event(
-        entity_id="light.basement_table_lamp",
-        old_state=_make_state("on"),
-        new_state=_make_state("off", user_id=ga_user),
-        room_is_occupied=True,
-        now_ts=1000.0,
+    # 1. Occupy Basement Play Area and turn off lights via Google Assistant
+    basement.state_machine.apply_evidence(
+        RoomEvidenceSnapshot(
+            active_triggers=frozenset({"binary_sensor.basement_motion_occupancy"}),
+            human_present=True,
+            last_trigger_entity="binary_sensor.basement_motion_occupancy",
+        )
     )
-    assert res["manual_off_suppressed"] is True
+    basement._previous_presence = True
+    basement._handle_actuator_change(
+        SimpleNamespace(
+            data={
+                "entity_id": "light.basement_table_lamp",
+                "old_state": _make_state("on"),
+                "new_state": _make_state("off", user_id=ga_user),
+            }
+        )
+    )
+    assert basement.actuation_tracker.manual_intent == "manual_off_suppressed"
 
-    # Brief dark/IR camera dropout 27s later -> stays suppressed
-    tracker.on_room_vacated(now_ts=1027.0)
-    assert tracker.manual_intent == "manual_off_suppressed"
-    assert tracker.as_attributes()["manual_off_suppressed"] is True
+    # 2. Dark/IR vacant dip with NO connected room activity -> suppression preserved!
+    basement.state_machine.force_clear()
+    basement.async_update_listeners()
+    assert basement.actuation_tracker.manual_intent == "manual_off_suppressed"
 
-    # Re-occupied 7s later -> cancels pending vacate timer, stays suppressed
-    tracker.on_room_occupied()
-    assert tracker.check_vacate_grace_expiry(now_ts=1080.0) is False
-    assert tracker.manual_intent == "manual_off_suppressed"
+    # Re-occupies 7s later in the dark -> still suppressed (lights won't blast back on)
+    basement.state_machine.apply_evidence(
+        RoomEvidenceSnapshot(
+            active_triggers=frozenset({"binary_sensor.basement_play_floor_person_occupancy"}),
+            human_present=True,
+            last_trigger_entity="binary_sensor.basement_play_floor_person_occupancy",
+        )
+    )
+    basement.async_update_listeners()
+    assert basement.actuation_tracker.manual_intent == "manual_off_suppressed"
 
-    # Room genuinely vacates after the 60s window -> resets immediately to 'auto'
-    tracker.on_room_vacated(now_ts=1090.0)
-    assert tracker.manual_intent == "auto"
-    assert tracker.as_attributes()["manual_off_suppressed"] is False
+    # 3. User actually leaves: Basement vacates, then Front Entry becomes occupied -> resets immediately!
+    basement.state_machine.force_clear()
+    basement.async_update_listeners()
+    assert basement.actuation_tracker.manual_intent == "manual_off_suppressed"
+
+    entry.state_machine.apply_evidence(
+        RoomEvidenceSnapshot(
+            active_triggers=frozenset({"binary_sensor.front_entry_motion"}),
+            human_present=True,
+            last_trigger_entity="binary_sensor.front_entry_motion",
+        )
+    )
+    entry.async_update_listeners()
+    assert basement.actuation_tracker.manual_intent == "auto"
+
+    # 4. Bounded liveness fallback: if no exit sensor fires, continuous vacancy >= inactivity_timeout resets
+    basement.state_machine.apply_evidence(
+        RoomEvidenceSnapshot(
+            active_triggers=frozenset({"binary_sensor.basement_motion_occupancy"}),
+            human_present=True,
+            last_trigger_entity="binary_sensor.basement_motion_occupancy",
+        )
+    )
+    basement.async_update_listeners()
+    basement._handle_actuator_change(
+        SimpleNamespace(
+            data={
+                "entity_id": "light.basement_table_lamp",
+                "old_state": _make_state("on"),
+                "new_state": _make_state("off", user_id=ga_user),
+            }
+        )
+    )
+    basement.state_machine.force_clear()
+    basement.async_update_listeners()
+    assert basement.actuation_tracker.manual_intent == "manual_off_suppressed"
+    vac_ts = basement.actuation_tracker._vacant_since_ts or 0.0
+    assert (
+        basement.actuation_tracker.check_bounded_vacancy_expiry(
+            max_vacant_sec=180.0, now_ts=vac_ts + 179.0
+        )
+        is False
+    )
+    assert (
+        basement.actuation_tracker.check_bounded_vacancy_expiry(
+            max_vacant_sec=180.0, now_ts=vac_ts + 181.0
+        )
+        is True
+    )
+    assert basement.actuation_tracker.manual_intent == "auto"

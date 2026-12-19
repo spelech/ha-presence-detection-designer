@@ -17,7 +17,7 @@ from typing import Any
 AUTOMATION_USER_IDS: frozenset[str] = frozenset({"079c79d21ac24735b93682f0f6072f00"})
 GOOGLE_ASSISTANT_USER_IDS: frozenset[str] = frozenset({"e39df6247304480fb6d01b04adc2cd5b"})
 ACTUATOR_DOMAINS: tuple[str, ...] = ("light.", "switch.", "fan.", "cover.", "media_player.")
-DEFAULT_MANUAL_OFF_VACATE_GRACE_SEC: float = 60.0
+DEFAULT_MANUAL_OFF_BOUNDED_VACANCY_SEC: float = 180.0
 
 _ON_STATES: frozenset[str] = frozenset({"on", "playing", "open", "opening"})
 _OFF_STATES: frozenset[str] = frozenset({"off", "idle", "paused", "standby", "closed", "closing"})
@@ -132,7 +132,6 @@ class RoomActuationTracker:
         self,
         custom_voice_user_ids: set[str] | None = None,
         custom_automation_user_ids: set[str] | None = None,
-        manual_off_vacate_grace_sec: float = DEFAULT_MANUAL_OFF_VACATE_GRACE_SEC,
     ) -> None:
         self.manual_intent: str = "auto"
         self.last_manual_actor: str | None = None
@@ -145,7 +144,6 @@ class RoomActuationTracker:
         self.custom_voice_user_ids: set[str] = set(custom_voice_user_ids or set())
         self.custom_automation_user_ids: set[str] = set(custom_automation_user_ids or set())
         self._last_automation_off_ts: float = -1e9
-        self.manual_off_vacate_grace_sec: float = max(0.0, float(manual_off_vacate_grace_sec))
         self._vacant_since_ts: float | None = None
 
     def record_pdd_transition_context(self, context_id: str | None) -> None:
@@ -224,36 +222,45 @@ class RoomActuationTracker:
         }
 
     def on_room_occupied(self) -> None:
-        """Clear pending vacate-grace timer when the room re-occupies (e.g. after a dark/IR dip)."""
+        """Clear pending vacant-timeout timer when the room re-occupies (e.g. after a dark/IR dip)."""
         self._vacant_since_ts = None
 
-    def on_room_vacated(self, now_ts: float | None = None) -> None:
-        """Reset manual intent to auto when the room vacates, preserving manual_off_suppressed
-        across brief post-off dark/IR vacant dips within manual_off_vacate_grace_sec.
+    def on_room_vacated(
+        self,
+        *,
+        corroborated_exit: bool = True,
+        now_ts: float | None = None,
+    ) -> None:
+        """Reset manual intent to auto when a corroborated exit occurred; otherwise defer reset
+        while preserving manual_off_suppressed across uncorroborated dark/IR vacant dips.
         """
-        ts = now_ts if now_ts is not None else time.time()
-        if (
-            self.manual_intent == "manual_off_suppressed"
-            and self.last_manual_ts is not None
-            and self.manual_off_vacate_grace_sec > 0.0
-            and (ts - self.last_manual_ts) < self.manual_off_vacate_grace_sec
-        ):
-            self._vacant_since_ts = ts
+        if self.manual_intent == "manual_off_suppressed" and not corroborated_exit:
+            self._vacant_since_ts = now_ts if now_ts is not None else time.time()
             return
         self.manual_intent = "auto"
         self._vacant_since_ts = None
 
-    def check_vacate_grace_expiry(self, now_ts: float | None = None) -> bool:
-        """Clear deferred manual_off_suppressed once sustained vacancy exceeds the grace window."""
+    def on_corroborated_exit(self) -> bool:
+        """Clear deferred manual_off_suppressed immediately once a connected room or door confirms exit."""
+        if self.manual_intent != "manual_off_suppressed" or self._vacant_since_ts is None:
+            return False
+        self.manual_intent = "auto"
+        self._vacant_since_ts = None
+        return True
+
+    def check_bounded_vacancy_expiry(
+        self,
+        *,
+        max_vacant_sec: float = DEFAULT_MANUAL_OFF_BOUNDED_VACANCY_SEC,
+        now_ts: float | None = None,
+    ) -> bool:
+        """Bounded-liveness fallback: clear deferred manual_off_suppressed if continuously vacant
+        for max_vacant_sec (e.g. the room's inactivity_timeout) with no re-occupancy.
+        """
         if self.manual_intent != "manual_off_suppressed" or self._vacant_since_ts is None:
             return False
         ts = now_ts if now_ts is not None else time.time()
-        elapsed_since_off = (
-            (ts - self.last_manual_ts)
-            if self.last_manual_ts is not None
-            else (ts - self._vacant_since_ts)
-        )
-        if elapsed_since_off >= self.manual_off_vacate_grace_sec:
+        if (ts - self._vacant_since_ts) >= max(0.0, float(max_vacant_sec)):
             self.manual_intent = "auto"
             self._vacant_since_ts = None
             return True

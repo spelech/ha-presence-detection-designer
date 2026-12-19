@@ -260,6 +260,78 @@ def evaluate_coordinator_hmm(coord: Any, *, now_ts: float | None = None) -> Any:
     return snapshots.get(coord.room_name)
 
 
+def has_corroborated_exit(coord: Any, since_ts: float | None) -> bool:
+    """Return True if a connected room or boundary door saw exit activity after since_ts.
+
+    Rooms with no connected rooms and no boundary entities default to True so isolated
+    rooms reset immediately on vacate rather than waiting for non-existent exit sensors.
+    """
+    connected = list(getattr(coord, "connected_rooms", None) or ())
+    boundaries = list(getattr(coord, "boundary_entities", None) or ())
+    if not connected and not boundaries:
+        return True
+    if since_ts is None:
+        return True
+
+    hass = getattr(coord, "hass", None)
+    domain_data = hass.data.get(DOMAIN, {}) if hass and hasattr(hass, "data") else {}
+    store = domain_data.get("store") if isinstance(domain_data, dict) else None
+    hmm_engine = getattr(store, "hmm_engine", None) if store is not None else None
+
+    if hmm_engine is not None:
+        for nb in connected:
+            if (
+                hmm_engine.last_fresh_trigger_ts.get(nb, -1e9) > since_ts
+                or hmm_engine.entered_at.get(nb, -1e9) > since_ts
+            ):
+                return True
+        for deid in boundaries:
+            if hmm_engine._last_rise_ts.get(deid, -1e9) > since_ts:
+                return True
+
+    if isinstance(domain_data, dict):
+        connected_set = set(connected)
+        for obj in domain_data.values():
+            if not hasattr(obj, "room_name") or obj is coord:
+                continue
+            if obj.room_name in connected_set:
+                occ_ts = getattr(obj, "_occupied_start_time", None)
+                if occ_ts is not None and occ_ts > since_ts:
+                    return True
+
+    if hass is not None and hasattr(hass, "states"):
+        for deid in boundaries:
+            st = hass.states.get(deid)
+            if st is not None and str(st.state).lower() in ("on", "open", "opening"):
+                return True
+
+    return False
+
+
+def _notify_connected_rooms_of_exit(coord: Any) -> None:
+    """When coord becomes occupied, clear deferred manual_off_suppressed on vacant connected rooms."""
+    hass = getattr(coord, "hass", None)
+    if not hass or not hasattr(hass, "data"):
+        return
+    domain_data = hass.data.get(DOMAIN)
+    if not isinstance(domain_data, dict):
+        return
+    for obj in domain_data.values():
+        if (
+            obj is coord
+            or not hasattr(obj, "state_machine")
+            or not hasattr(obj, "actuation_tracker")
+        ):
+            continue
+        if obj.state_machine.is_present:
+            continue
+        nb_connected = getattr(obj, "connected_rooms", None) or ()
+        if coord.room_name in nb_connected:
+            tracker = obj.actuation_tracker
+            if tracker is not None and tracker.on_corroborated_exit():
+                obj.async_update_listeners()
+
+
 def dispatch_presence_transition(coord: Any) -> None:
     """Fire HA transition event and schedule notification when presence state changes."""
     curr_presence = coord.state_machine.is_present
@@ -277,12 +349,14 @@ def dispatch_presence_transition(coord: Any) -> None:
         coord._occupied_start_time = now_ts
         if tracker is not None:
             tracker.on_room_occupied()
+        _notify_connected_rooms_of_exit(coord)
     else:
         if coord._occupied_start_time is not None:
             duration_sec = now_ts - coord._occupied_start_time
             coord._occupied_start_time = None
         if tracker is not None:
-            tracker.on_room_vacated(now_ts=now_ts)
+            exited = has_corroborated_exit(coord, tracker.last_manual_ts)
+            tracker.on_room_vacated(corroborated_exit=exited, now_ts=now_ts)
 
     est = coord.last_spatial_estimate if isinstance(coord.last_spatial_estimate, dict) else {}
     tracker_obj = getattr(coord, "actuation_tracker", None)
