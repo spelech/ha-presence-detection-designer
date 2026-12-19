@@ -145,6 +145,8 @@ class RoomActuationTracker:
         self.custom_automation_user_ids: set[str] = set(custom_automation_user_ids or set())
         self._last_automation_off_ts: float = -1e9
         self._vacant_since_ts: float | None = None
+        self.last_light_change_ts: float | None = None
+        self.last_light_off_ts: float | None = None
 
     def record_pdd_transition_context(self, context_id: str | None) -> None:
         """Record a Home Assistant Context ID emitted by PDD so downstream actuator reactions are recognized as automated."""
@@ -176,6 +178,13 @@ class RoomActuationTracker:
         action = classification.get("action")
         is_manual = bool(classification.get("is_manual"))
         ts = now_ts if now_ts is not None else time.time()
+
+        # Record any monitored light transition (manual, voice, or automated) for the
+        # optional light-change camera exposure/IR glitch filter.
+        if entity_id.startswith("light.") and action in ("on", "off"):
+            self.last_light_change_ts = ts
+            if action == "off":
+                self.last_light_off_ts = ts
 
         # Parent light groups often emit a follow-up 'off' state_changed without parent_id
         # immediately after an automation turns off a child light. Treat that echo as automated.

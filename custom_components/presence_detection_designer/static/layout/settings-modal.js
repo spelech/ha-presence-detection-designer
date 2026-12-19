@@ -96,6 +96,27 @@ export function renderSettingsModal(panel) {
         <div class="settings-item">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;">
             <span class="setting-label" style="font-weight:600;display:inline-flex;align-items:center;gap:6px;">
+              💡 Light-Change Camera Glitch Filter
+              <span class="pdd-hint-badge" data-tip="Suppresses uncorroborated camera false triggers and dark/IR clear-camera drain for a few seconds right after any monitored room light turns on or off.">i</span>
+            </span>
+            <input type="checkbox" id="gl-light-change-camera-filter-enabled" data-tip="Ignore camera exposure/IR glitches right after a room light changes state." data-tip-align="right" title="Ignore camera exposure/IR glitches right after a room light changes state" ${
+              panel._globalDraft?.light_change_camera_filter_enabled !== false ? "checked" : ""
+            } />
+          </div>
+          <div style="font-size:12px;color:var(--ha-muted);line-height:1.4;margin-bottom:8px;">
+            When any room light changes state (manual, voice, or automated), pause uncorroborated camera triggers in vacant rooms and clear-camera decay in occupied rooms while exposure/IR settles.
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <span style="font-size:12px;color:var(--ha-muted);">Light-Change Settle Window (seconds)</span>
+            <input type="number" min="1" max="60" step="1" class="input" id="gl-light-change-settle-sec" style="width:90px;" value="${Number(
+              panel._globalDraft?.light_change_settle_sec ?? 10
+            )}" />
+          </div>
+        </div>
+
+        <div class="settings-item">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;">
+            <span class="setting-label" style="font-weight:600;display:inline-flex;align-items:center;gap:6px;">
               👥 Guest Mode (Multi-Occupant / Low-Compute Mode)
               <span class="pdd-hint-badge" data-tip="Recommended when hosting guests: pauses single-person trajectory clearing, blind-pocket holds, LLM checks, and transition alerts.">i</span>
             </span>

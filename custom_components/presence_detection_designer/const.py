@@ -66,6 +66,8 @@ CONF_BLE_DECIDER_ENABLED = "ble_decider_enabled"
 CONF_EKF_FLOOR_STABILITY_V2 = "ekf_floor_stability_v2"
 CONF_PIR_VALIDATION_ENABLED = "pir_validation_enabled"
 CONF_PIR_CANDIDATE_WINDOW = "pir_candidate_window"
+CONF_LIGHT_CHANGE_CAMERA_FILTER_ENABLED = "light_change_camera_filter_enabled"
+CONF_LIGHT_CHANGE_SETTLE_SEC = "light_change_settle_sec"
 
 DEFAULT_NOTIFY_SERVICE = ""
 DEFAULT_NOTIFY_TARGET = ""
@@ -77,6 +79,8 @@ DEFAULT_BLE_DECIDER_ENABLED = False
 DEFAULT_EKF_FLOOR_STABILITY_V2 = True
 DEFAULT_PIR_VALIDATION_ENABLED = True
 DEFAULT_PIR_CANDIDATE_WINDOW = 10  # seconds to wait for PIR corroboration
+DEFAULT_LIGHT_CHANGE_CAMERA_FILTER_ENABLED = True
+DEFAULT_LIGHT_CHANGE_SETTLE_SEC = 10.0  # seconds to settle camera exposure/IR after light change
 
 # Defaults
 DEFAULT_INACTIVITY_TIMEOUT = 300  # 5 minutes

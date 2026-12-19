@@ -225,11 +225,22 @@ def evaluate_coordinator_hmm(coord: Any, *, now_ts: float | None = None) -> Any:
         return str(st.state)
 
     auto_latched_entities: dict[str, set[str]] = {}
+    light_filter_enabled = bool(gs.get("light_change_camera_filter_enabled", True))
+    light_settle_sec = float(gs.get("light_change_settle_sec", 10.0))
+    light_change_ts_by_room: dict[str, float] = {}
+    light_off_ts_by_room: dict[str, float] = {}
     for rname, c_obj in coordinators_by_room.items():
         tracker = getattr(c_obj, "actuation_tracker", None)
         latched = getattr(tracker, "automated_entities_on", None) if tracker is not None else None
         if latched:
             auto_latched_entities[rname] = set(latched)
+        if light_filter_enabled and tracker is not None:
+            l_chg = getattr(tracker, "last_light_change_ts", None)
+            if l_chg is not None:
+                light_change_ts_by_room[rname] = float(l_chg)
+            l_off = getattr(tracker, "last_light_off_ts", None)
+            if l_off is not None:
+                light_off_ts_by_room[rname] = float(l_off)
 
     snapshots = hmm.step(
         now_ts=ts,
@@ -238,6 +249,9 @@ def evaluate_coordinator_hmm(coord: Any, *, now_ts: float | None = None) -> Any:
         guest_mode_enabled=guest_mode_enabled,
         cam_rejected_rooms=cam_rejected_rooms,
         auto_latched_entities=auto_latched_entities,
+        light_change_ts_by_room=light_change_ts_by_room if light_filter_enabled else None,
+        light_off_ts_by_room=light_off_ts_by_room if light_filter_enabled else None,
+        light_change_settle_sec=light_settle_sec,
     )
 
     frame_meta = {

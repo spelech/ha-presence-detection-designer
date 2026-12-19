@@ -471,3 +471,88 @@ def test_manual_off_exit_correlation_preserves_dark_dip_and_clears_on_connected_
         is True
     )
     assert basement.actuation_tracker.manual_intent == "auto"
+
+
+def test_light_change_camera_glitch_filter_toggle_and_settle_window():
+    """CAUSAL-01: toggleable light_change_camera_filter_enabled suppresses uncorroborated
+    camera false triggers after light transitions in vacant rooms and pauses clear-camera
+    drain right after light-off in occupied rooms; disabled toggle preserves raw behavior.
+    """
+    from custom_components.presence_detection_designer.engine.hmm_engine import (
+        HouseHMMEngine,
+        HouseTopologyModel,
+    )
+    from tests.golden.floorplan_snapshot import HOUSE_ROOM_CONFIGS, load_golden_floorplan
+
+    fp = load_golden_floorplan()
+    cfgs = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
+    topo = HouseTopologyModel(fp, cfgs)
+
+    # 1. Vacant room + light just changed -> filter ON blocks uncorroborated camera glitch
+    eng_on = HouseHMMEngine(topology=topo)
+    for t in (2000.0, 2001.0):
+        snaps_on = eng_on.step(
+            now_ts=t,
+            state_getter=lambda e: (
+                "on" if e == "binary_sensor.living_room_couch_person_occupancy" else "off"
+            ),
+            light_change_ts_by_room={"Living Room": 1998.0},
+            light_change_settle_sec=10.0,
+        )
+    assert snaps_on["Living Room"].is_occupied is False
+
+    # Same camera glitch with filter OFF (None map) -> triggers normally
+    eng_off = HouseHMMEngine(topology=topo)
+    for t in (2000.0, 2001.0):
+        snaps_off = eng_off.step(
+            now_ts=t,
+            state_getter=lambda e: (
+                "on" if e == "binary_sensor.living_room_couch_person_occupancy" else "off"
+            ),
+            light_change_ts_by_room=None,
+        )
+    assert snaps_off["Living Room"].is_occupied is True
+
+    # Corroborated by PIR even during light settle window -> still enters promptly
+    eng_corrob = HouseHMMEngine(topology=topo)
+    for t in (2000.0, 2001.0):
+        snaps_corrob = eng_corrob.step(
+            now_ts=t,
+            state_getter=lambda e: (
+                "on"
+                if e
+                in (
+                    "binary_sensor.living_room_couch_person_occupancy",
+                    "binary_sensor.living_room_motion_occupancy",
+                )
+                else "off"
+            ),
+            light_change_ts_by_room={"Living Room": 1998.0},
+            light_change_settle_sec=10.0,
+        )
+    assert snaps_corrob["Living Room"].is_occupied is True
+
+    # 2. Occupied room + light just turned OFF -> filter ON suppresses cam_clear_decay
+    eng_occ_on = HouseHMMEngine(topology=topo)
+    eng_occ_on.occupied["Living Room"] = True
+    eng_occ_on.log_odds["Living Room"] = 0.65
+    eng_occ_on.entered_at["Living Room"] = 1990.0
+    eng_occ_on.entry_confirmed["Living Room"] = True
+    s_keep = eng_occ_on.step(
+        now_ts=2000.0,
+        state_getter=lambda _e: "off",
+        light_off_ts_by_room={"Living Room": 1998.0},
+        light_change_settle_sec=10.0,
+    )
+
+    eng_occ_off = HouseHMMEngine(topology=topo)
+    eng_occ_off.occupied["Living Room"] = True
+    eng_occ_off.log_odds["Living Room"] = 0.65
+    eng_occ_off.entered_at["Living Room"] = 1990.0
+    eng_occ_off.entry_confirmed["Living Room"] = True
+    s_drain = eng_occ_off.step(
+        now_ts=2000.0,
+        state_getter=lambda _e: "off",
+        light_off_ts_by_room=None,
+    )
+    assert s_keep["Living Room"].log_odds > s_drain["Living Room"].log_odds

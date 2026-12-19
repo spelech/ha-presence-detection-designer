@@ -270,6 +270,9 @@ class HouseHMMEngine:
         guest_mode_enabled: bool = False,
         cam_rejected_rooms: set[str] | None = None,
         auto_latched_entities: dict[str, set[str]] | None = None,
+        light_change_ts_by_room: dict[str, float] | None = None,
+        light_off_ts_by_room: dict[str, float] | None = None,
+        light_change_settle_sec: float = 10.0,
     ) -> dict[str, RoomBeliefSnapshot]:
         """Advance house-wide HMM belief state and return updated per-room snapshots.
 
@@ -382,10 +385,19 @@ class HouseHMMEngine:
             sustained_room[r] = sust
 
         # 1) Tier-1 Camera sub-zone & Tier-2 Edge Vision (Tapo/ONVIF) likelihoods
+        light_chg_map = light_change_ts_by_room or {}
+        light_off_map = light_off_ts_by_room or {}
+        light_settle_w = max(0.0, float(light_change_settle_sec))
         for r in rooms:
             if r in rejected:
                 continue
             shade_settling = self._is_shade_settling(r, now_ts, window_sec=180.0)
+            l_chg_ts = light_chg_map.get(r)
+            light_settling = (
+                l_chg_ts is not None
+                and light_settle_w > 0.0
+                and 0.0 <= (now_ts - l_chg_ts) <= light_settle_w
+            )
             has_pir_on = any(states.get(pir.entity_id) == "on" for pir in topo.room_fast_pirs[r])
             has_door_recent = any(
                 self._rise_age(deid, now_ts) <= 15.0 for deid in topo.room_door_contacts[r]
@@ -397,7 +409,7 @@ class HouseHMMEngine:
                 sz for sz in topo.room_camera_subzones[r] if states.get(sz.entity_id) == "on"
             ]
             if active_szs:
-                if shade_settling and not self.occupied[r] and not has_corrob:
+                if (shade_settling or light_settling) and not self.occupied[r] and not has_corrob:
                     continue
                 cam_active_room[r] = True
                 self.cam_active_ever[r] = True
@@ -429,7 +441,11 @@ class HouseHMMEngine:
                 usable_evs = [
                     ev
                     for ev in active_evs
-                    if not (shade_settling and not self.occupied[r] and not has_corrob)
+                    if not (
+                        (shade_settling or light_settling)
+                        and not self.occupied[r]
+                        and not has_corrob
+                    )
                     and not (pet_here_ev and not cam_active_room[r])
                 ]
                 if usable_evs:
@@ -737,11 +753,18 @@ class HouseHMMEngine:
                 cur_l += (0.08 if eco_m_on else 0.025) * dt
                 active_drivers[r].append("ecobee_sustain")
 
+            l_off_ts = light_off_map.get(r)
+            light_off_settling = (
+                l_off_ts is not None
+                and light_settle_w > 0.0
+                and 0.0 <= (now_ts - l_off_ts) <= light_settle_w
+            )
             if (
                 cov_pct > 0.0
                 and self._is_camera_clear(r, states)
                 and cur_l > _L_PRIOR
                 and not dead_end_hold
+                and not light_off_settling
             ):
                 neg_mult = 1.0
                 if sust or ekf_stationary_hold or (ekf_confirming and ecobee_on):
@@ -794,7 +817,7 @@ class HouseHMMEngine:
                     )
                     for nb in topo.connected_rooms[r]
                 )
-                if self._is_camera_clear(r, states) or nb_primary:
+                if (self._is_camera_clear(r, states) and not light_off_settling) or nb_primary:
                     cur_l -= 0.45 * dt
 
             if ekf_init:

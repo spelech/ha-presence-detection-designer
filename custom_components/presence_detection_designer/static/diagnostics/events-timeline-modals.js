@@ -199,6 +199,13 @@ export function bindTimelineAndModalEvents(panel, root) {
         3,
         Number(root.querySelector("#gl-pir-candidate-window")?.value ?? 15)
       ),
+      light_change_camera_filter_enabled: Boolean(
+        root.querySelector("#gl-light-change-camera-filter-enabled")?.checked !== false
+      ),
+      light_change_settle_sec: Math.max(
+        1,
+        Math.min(60, Number(root.querySelector("#gl-light-change-settle-sec")?.value ?? 10))
+      ),
       ui_advanced_mode: Boolean(root.querySelector("#gl-ui-advanced-mode")?.checked),
     };
     panel.saveGlobalSettings();
