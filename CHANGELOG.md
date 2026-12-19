@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.2](https://github.com/spelech/ha-presence-detection-designer/compare/v0.14.1...v0.14.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* discover HA area actuators and correlate manual_off_suppressed reset with spatial exit ([#74](https://github.com/spelech/ha-presence-detection-designer/issues/74)) ([da375d1](https://github.com/spelech/ha-presence-detection-designer/commit/da375d189b4ac8c19aa8e1f91aa9a4c5fd824fec))
+
 ## [0.14.1](https://github.com/spelech/ha-presence-detection-designer/compare/v0.14.0...v0.14.1) (2026-12-18)
 
 
