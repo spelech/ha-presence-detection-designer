@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.3](https://github.com/spelech/ha-presence-detection-designer/compare/v0.14.2...v0.14.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* **hmm:** reduce Frigate dropout flapping, confirm multi-PIR rooms, and fix HA warnings ([#76](https://github.com/spelech/ha-presence-detection-designer/issues/76)) ([e09c24e](https://github.com/spelech/ha-presence-detection-designer/commit/e09c24eaeff5aa8e56f768df09546bb9db400f75))
+
 ## [0.14.2](https://github.com/spelech/ha-presence-detection-designer/compare/v0.14.1...v0.14.2) (2026-12-19)
 
 
