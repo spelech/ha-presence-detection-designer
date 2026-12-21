@@ -507,3 +507,90 @@ def test_hmm08_preexisting_neighbor_camera_does_not_fast_drain_tentative_entry()
     ts_n, snaps_n = _step_seconds(engine_new, n_states, ts_n, 8)
     assert snaps_n["Kitchen"].is_occupied is False
     assert snaps_n["Kitchen"].fast_correction_clear is True
+
+
+@pytest.mark.requirement("HMM-12", category="HMM", req_type="PositiveFeature")
+def test_hmm12_confirmed_camera_room_bridges_frigate_dropout_and_clears_fast_on_handoff() -> None:
+    """HMM-12: Confirmed standard room bridges brief Frigate dropouts (~45-70s) without flapping,
+    still clears within 90s when truly empty, and clears in <=10s on connected-room handoff.
+    """
+    fp = load_golden_floorplan()
+    cfgs = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
+    topo = HouseTopologyModel(fp, cfgs)
+
+    # 1) Confirmed camera entry in Office -> Frigate drops out -> holds past 35s, clears by 90s
+    engine = HouseHMMEngine(topology=topo)
+    states = {"binary_sensor.office_desk_person_occupancy": "on"}
+    ts, snaps = _step_seconds(engine, states, 14000.0, 4)
+    assert snaps["Office"].is_occupied is True
+    assert snaps["Office"].entry_confirmed is True
+
+    states["binary_sensor.office_desk_person_occupancy"] = "off"
+    ts, snaps = _step_seconds(engine, states, ts, 35)
+    assert snaps["Office"].is_occupied is True
+
+    ts, snaps = _step_seconds(engine, states, ts, 55)
+    assert snaps["Office"].is_occupied is False
+
+    # 2) Real exit into connected Upstairs Hallway -> clears fast via handoff_drain (<= 15s)
+    engine_exit = HouseHMMEngine(topology=topo)
+    e_states = {"binary_sensor.office_desk_person_occupancy": "on"}
+    ts_e, snaps_e = _step_seconds(engine_exit, e_states, 15000.0, 4)
+    assert snaps_e["Office"].is_occupied is True
+
+    # Walk from desk to doorway (5s), then enter Upstairs Hallway
+    e_states["binary_sensor.office_desk_person_occupancy"] = "off"
+    ts_e, snaps_e = _step_seconds(engine_exit, e_states, ts_e, 5)
+    e_states["binary_sensor.upstairs_hallway_motion_occupancy"] = "on"
+    ts_e, snaps_e = _step_seconds(engine_exit, e_states, ts_e, 10)
+    assert snaps_e["Office"].is_occupied is False
+
+
+@pytest.mark.requirement("HMM-12", category="HMM", req_type="PositiveFeature")
+def test_hmm12_multi_pir_corroboration_confirms_kitchen_without_camera() -> None:
+    """HMM-12: Two co-firing fast PIRs in Kitchen confirm occupancy without Family Room camera
+    and hold while a PIR stays latched instead of fast-clearing.
+    """
+    fp = load_golden_floorplan()
+    cfgs = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
+    cfgs["Kitchen"]["trigger_entities"] = list(cfgs["Kitchen"].get("trigger_entities", [])) + [
+        "binary_sensor.kitchen_prep_motion_occupancy"
+    ]
+    topo = HouseTopologyModel(fp, cfgs)
+    engine = HouseHMMEngine(topology=topo)
+
+    states = {
+        "binary_sensor.kitchen_motion_occupancy": "on",
+        "binary_sensor.kitchen_prep_motion_occupancy": "on",
+    }
+    ts, snaps = _step_seconds(engine, states, 16000.0, 3)
+    assert snaps["Kitchen"].is_occupied is True
+    assert snaps["Kitchen"].entry_confirmed is True
+
+    # Even with camera clear, holding prep PIR keeps Kitchen occupied past fast-correction window
+    states["binary_sensor.kitchen_motion_occupancy"] = "off"
+    ts, snaps = _step_seconds(engine, states, ts, 20)
+    assert snaps["Kitchen"].is_occupied is True
+    assert snaps["Kitchen"].fast_correction_clear is False
+
+
+@pytest.mark.requirement("HMM-12", category="HMM", req_type="PositiveFeature")
+def test_hmm12_sleep_quiet_hold_persists_when_unrelated_camera_active() -> None:
+    """HMM-12: Multi-person safety — an unrelated camera downstairs does not cancel
+    Master Bedroom's sleep quiet_role_hold.
+    """
+    fp = load_golden_floorplan()
+    cfgs = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
+    topo = HouseTopologyModel(fp, cfgs)
+    engine = HouseHMMEngine(topology=topo)
+
+    states = {"binary_sensor.master_bed_person_occupancy": "on"}
+    ts, snaps = _step_seconds(engine, states, 17000.0, 5)
+    assert snaps["Master Bedroom"].is_occupied is True
+
+    # Person A under covers; Person B walks into Family Room downstairs
+    states["binary_sensor.master_bed_person_occupancy"] = "off"
+    states["binary_sensor.family_room_couch_person_occupancy"] = "on"
+    ts, snaps = _step_seconds(engine, states, ts, 45)
+    assert snaps["Master Bedroom"].is_occupied is True
+    assert "quiet_role_hold" in snaps["Master Bedroom"].active_drivers

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import time
 from pathlib import Path
@@ -42,10 +43,24 @@ def _read_manifest_version() -> str:
     return "0.8.0"
 
 
-_SERVER_INFO = {
-    "name": "presence-detection-designer",
-    "version": _read_manifest_version(),
-}
+_SERVER_INFO_CACHE: dict[str, str] | None = None
+
+
+async def _async_get_server_info(hass: Any) -> dict[str, str]:
+    """Lazily read manifest version off the event loop and cache MCP serverInfo."""
+    global _SERVER_INFO_CACHE
+    if _SERVER_INFO_CACHE is None:
+        executor = getattr(hass, "async_add_executor_job", None)
+        if callable(executor):
+            res = executor(_read_manifest_version)
+            version = await res if inspect.isawaitable(res) else _read_manifest_version()
+        else:
+            version = _read_manifest_version()
+        _SERVER_INFO_CACHE = {
+            "name": "presence-detection-designer",
+            "version": version,
+        }
+    return _SERVER_INFO_CACHE
 
 
 async def async_dispatch_mcp_tool(
@@ -220,6 +235,7 @@ class PDDMCPView(HomeAssistantView):
         if method == "ping":
             return self.json({"jsonrpc": "2.0", "id": req_id, "result": {}})
         if method == "initialize":
+            server_info = await _async_get_server_info(hass)
             return self.json(
                 {
                     "jsonrpc": "2.0",
@@ -229,7 +245,7 @@ class PDDMCPView(HomeAssistantView):
                             params.get("protocolVersion") or MCP_PROTOCOL_VERSION
                         ),
                         "capabilities": {"tools": {}},
-                        "serverInfo": _SERVER_INFO,
+                        "serverInfo": server_info,
                     },
                 }
             )

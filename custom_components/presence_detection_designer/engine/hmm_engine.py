@@ -486,6 +486,7 @@ class HouseHMMEngine:
 
         # 2) Fast PIR likelihoods (exponential latch decay, pet & spillover conditioning)
         pir_hold_ignores_clear_cam: dict[str, bool] = {r: False for r in rooms}
+        multi_pir_corrob_room: dict[str, bool] = {r: False for r in rooms}
         for r in rooms:
             p_ekf_r, _ = ekf_probs[r]
             profile = topo.room_role_profiles[r]
@@ -526,6 +527,7 @@ class HouseHMMEngine:
                     clean_on_pirs.append((pir, pet_here, age))
 
             multi_pir_corrob = len(clean_on_pirs) >= 2
+            multi_pir_corrob_room[r] = multi_pir_corrob
             recent_phys_retrigger = (
                 profile.pir_retrigger_window_sec > 0.0
                 and (now_ts - self.last_human_phys_ts[r]) <= profile.pir_retrigger_window_sec
@@ -696,9 +698,6 @@ class HouseHMMEngine:
                 for other in rooms
                 if other != r
             )
-            other_cam_active = any(
-                cam_active_room.get(other, False) for other in rooms if other != r
-            )
             ekf_stationary_hold = (
                 self.occupied[r]
                 and profile.max_ekf_hold_sec > 0.0
@@ -723,7 +722,6 @@ class HouseHMMEngine:
                 self.occupied[r]
                 and profile.quiet_hazard_mult < profile.hazard_mult
                 and not dead_end_exit_active
-                and not other_cam_active
             )
             if dead_end_hold:
                 active_drivers[r].append("dead_end_hold")
@@ -736,6 +734,7 @@ class HouseHMMEngine:
                 and pir_active_room[r]
                 and (
                     pir_hold_ignores_clear_cam[r]
+                    or self.entry_confirmed[r]
                     or not (cov_pct > 0.0 and self._is_camera_clear(r, states))
                 )
             )
@@ -766,15 +765,18 @@ class HouseHMMEngine:
                 and not dead_end_hold
                 and not light_off_settling
             ):
-                neg_mult = 1.0
-                if sust or ekf_stationary_hold or (ekf_confirming and ecobee_on):
-                    neg_mult = 0.08
-                elif quiet_role_hold:
+                if self.occupied[r] and not self.entry_confirmed[r]:
+                    neg_mult = 1.0
+                elif profile.quiet_hazard_mult < profile.hazard_mult and not quiet_role_hold:
+                    neg_mult = 0.50
+                else:
                     neg_mult = profile.clear_camera_decay_mult
+                if sust or ekf_stationary_hold or (ekf_confirming and ecobee_on):
+                    neg_mult = min(neg_mult, 0.08)
                 elif pir_latched_hold:
-                    neg_mult = 0.20
+                    neg_mult = min(neg_mult, 0.20)
                 elif ekf_confirming and profile.role != RoomRole.TRANSIT and not other_room_active:
-                    neg_mult = 0.35
+                    neg_mult = min(neg_mult, 0.35)
                 cur_l -= clear_decay * (cov_pct / 100.0) * neg_mult * dt
 
             if (
@@ -822,7 +824,14 @@ class HouseHMMEngine:
 
             if ekf_init:
                 signed = (2.0 * p_ekf_r - 1.0) * ekf_conf
-                if signed > 0.0 and self.occupied[r] and not ekf_hold_within_ttl:
+                if (
+                    signed > 0.0
+                    and self.occupied[r]
+                    and (
+                        not ekf_hold_within_ttl
+                        or (other_room_active and (now_ts - self.last_human_phys_ts[r]) > 60.0)
+                    )
+                ):
                     signed = 0.0
                 elif signed < 0.0 and dead_end_hold:
                     signed = 0.0
@@ -857,6 +866,7 @@ class HouseHMMEngine:
             corroborated_now = bool(
                 cam_active_room[r]
                 or edge_vision_active_room[r]
+                or multi_pir_corrob_room[r]
                 or (ekf_init and p_ekf_r >= EKF_CONFIRMED_THRESHOLD and ekf_conf >= 0.25)
                 or any(d.startswith("door:") for d in active_drivers[r])
                 or sustained_room[r]
