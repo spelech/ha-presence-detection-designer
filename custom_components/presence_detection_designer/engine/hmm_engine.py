@@ -765,7 +765,7 @@ class HouseHMMEngine:
                 and not dead_end_hold
                 and not light_off_settling
             ):
-                if self.occupied[r] and not self.entry_confirmed[r]:
+                if not self.entry_confirmed[r]:
                     neg_mult = 1.0
                 elif profile.quiet_hazard_mult < profile.hazard_mult and not quiet_role_hold:
                     neg_mult = 0.50
