@@ -110,6 +110,18 @@ def _get_ha_scanners(hass: Any) -> list[Any]:
     return []
 
 
+def _lookup_device_by_connection(dev_reg: Any, conn_type: str, conn_id: str) -> Any:
+    """Look up a device by connection without using deprecated async_get_device."""
+    getter_multi = getattr(dev_reg, "async_get_devices", None)
+    if callable(getter_multi):
+        matches = getter_multi(connections={(conn_type, conn_id)})
+        return next(iter(matches), None) if matches else None
+    getter_legacy = getattr(dev_reg, "async_get_device", None)
+    if callable(getter_legacy):
+        return getter_legacy(connections={(conn_type, conn_id)})
+    return None
+
+
 def _resolve_scanner_device_info(hass: Any, scanner: Any) -> tuple[list[str], str]:
     """Resolve scanner's Device Registry names and Area Registry name."""
     dev_names: list[str] = []
@@ -128,9 +140,9 @@ def _resolve_scanner_device_info(hass: Any, scanner: Any) -> tuple[list[str], st
         area_reg = ar.async_get(hass)
         if dev_reg is None:
             return dev_names, area_name
-        dev = dev_reg.async_get_device(connections={(dr.CONNECTION_BLUETOOTH, src.upper())})
+        dev = _lookup_device_by_connection(dev_reg, dr.CONNECTION_BLUETOOTH, src.upper())
         if dev is None:
-            dev = dev_reg.async_get_device(connections={(dr.CONNECTION_NETWORK_MAC, src.lower())})
+            dev = _lookup_device_by_connection(dev_reg, dr.CONNECTION_NETWORK_MAC, src.lower())
         if dev is not None:
             for attr in ("name_by_user", "name"):
                 val = getattr(dev, attr, None)
