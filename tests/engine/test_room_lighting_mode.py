@@ -93,6 +93,16 @@ def test_lighting_mode_auto_resets_after_vacancy_only(mock_hass) -> None:
     assert coord.lighting_mode == ROOM_LIGHTING_MODE_AUTO
 
 
+def test_lighting_mode_auto_reset_disabled_by_default(mock_hass) -> None:
+    """Manual single-room lighting mode stays sticky by default (auto_reset_sec=0)."""
+    coord = RoomPresenceCoordinator(mock_hass, "entry_default", {CONF_ROOM_NAME: "Rec Room"})
+    assert coord.lighting_mode_auto_reset_sec == 0.0
+    coord.set_lighting_mode(ROOM_LIGHTING_MODE_PAUSED)
+    assert coord.check_lighting_mode_auto_reset(now_ts=1000.0) is False
+    assert coord.check_lighting_mode_auto_reset(now_ts=999999.0) is False
+    assert coord.lighting_mode == ROOM_LIGHTING_MODE_PAUSED
+
+
 def test_lighting_mode_auto_reset_disabled_when_zero(mock_hass) -> None:
     coord = _make_coord(mock_hass, auto_reset_sec=0.0)
     coord.set_lighting_mode(ROOM_LIGHTING_MODE_PAUSED)
@@ -162,7 +172,9 @@ async def test_house_floor_and_exterior_lighting_mode_selectors(mock_hass) -> No
     }
 
     c_lounge = RoomPresenceCoordinator(
-        mock_hass, "e_lounge", {CONF_ROOM_NAME: "Lounge", "room_role": "standard"}
+        mock_hass,
+        "e_lounge",
+        {CONF_ROOM_NAME: "Lounge", "room_role": "standard", CONF_LIGHTING_MODE_AUTO_RESET: 1800.0},
     )
     c_prep = RoomPresenceCoordinator(
         mock_hass, "e_prep", {CONF_ROOM_NAME: "Prep Area", "room_role": "standard"}
@@ -258,7 +270,9 @@ async def test_set_lighting_mode_service_sticky_and_filters(mock_hass) -> None:
     from custom_components.presence_detection_designer import async_setup
 
     c_lounge = RoomPresenceCoordinator(
-        mock_hass, "e_lounge", {CONF_ROOM_NAME: "Lounge", "floor": "main"}
+        mock_hass,
+        "e_lounge",
+        {CONF_ROOM_NAME: "Lounge", "floor": "main", CONF_LIGHTING_MODE_AUTO_RESET: 1800.0},
     )
     c_bedroom = RoomPresenceCoordinator(
         mock_hass, "e_bed", {CONF_ROOM_NAME: "Master Bedroom", "floor": "upstairs"}
@@ -322,3 +336,44 @@ async def test_set_lighting_mode_service_sticky_and_filters(mock_hass) -> None:
     assert set(res_floor["updated_rooms"]) == {"Master Bedroom", "Guest Room"}
     assert c_bedroom.lighting_mode == ROOM_LIGHTING_MODE_AUTO
     assert c_guest.lighting_mode == ROOM_LIGHTING_MODE_AUTO
+
+
+@pytest.mark.asyncio
+async def test_group_lighting_selects_reregister_after_owner_entry_unload(mock_hass) -> None:
+    """Reloading the room config entry that owns house/exterior/floor selects re-registers them."""
+    from unittest.mock import AsyncMock
+
+    from custom_components.presence_detection_designer import async_unload_entry
+
+    mock_hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
+
+    floorplan = {
+        "floors": [
+            {"id": "main", "name": "Main Floor"},
+            {"id": "basement", "name": "Basement Level"},
+        ],
+        "rooms": [{"name": "Lounge", "floor": "main"}],
+    }
+    c_lounge = RoomPresenceCoordinator(mock_hass, "e_lounge", {CONF_ROOM_NAME: "Lounge"})
+    store = SimpleNamespace(get_floorplan=lambda: floorplan)
+    mock_hass.data[DOMAIN] = {DATA_STORE: store, "e_lounge": c_lounge}
+    entry = SimpleNamespace(entry_id="e_lounge")
+
+    first_added: list = []
+    await async_setup_entry(mock_hass, entry, first_added.extend)
+    assert any(isinstance(e, HouseLightingModeSelect) for e in first_added)
+    assert any(isinstance(e, ExteriorLightingModeSelect) for e in first_added)
+    assert len([e for e in first_added if isinstance(e, FloorLightingModeSelect)]) == 2
+
+    # Unload the owning entry -> ownership must be released
+    assert await async_unload_entry(mock_hass, entry) is True
+    assert "_house_mode_select_owner" not in mock_hass.data[DOMAIN]
+    assert mock_hass.data[DOMAIN].get("_floor_lighting_select_owners") == {}
+
+    # Reload the entry -> house, exterior, and floor selects must be re-registered
+    mock_hass.data[DOMAIN]["e_lounge"] = c_lounge
+    reload_added: list = []
+    await async_setup_entry(mock_hass, entry, reload_added.extend)
+    assert any(isinstance(e, HouseLightingModeSelect) for e in reload_added)
+    assert any(isinstance(e, ExteriorLightingModeSelect) for e in reload_added)
+    assert len([e for e in reload_added if isinstance(e, FloorLightingModeSelect)]) == 2

@@ -588,6 +588,15 @@ async def async_unload_entry(hass: Any, entry: Any) -> bool:
     else:
         unload_ok = True
 
+    domain_data = hass.data.get(DOMAIN, {})
+    if isinstance(domain_data, dict):
+        if domain_data.get("_house_mode_select_owner") == entry.entry_id:
+            domain_data.pop("_house_mode_select_owner", None)
+        floor_owners = domain_data.get("_floor_lighting_select_owners")
+        if isinstance(floor_owners, dict):
+            for fl_id in [k for k, v in floor_owners.items() if v == entry.entry_id]:
+                floor_owners.pop(fl_id, None)
+
     remaining_coords = [
         v for v in hass.data.get(DOMAIN, {}).values() if isinstance(v, RoomPresenceCoordinator)
     ]

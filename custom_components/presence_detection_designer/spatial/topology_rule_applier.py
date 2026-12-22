@@ -7,7 +7,6 @@ from typing import Any
 
 from ..const import (
     CONF_BAYESIAN_OBSERVATIONS,
-    CONF_BOUNDARY_ENTITIES,
     CONF_CONNECTED_ROOMS,
     CONF_INACTIVITY_TIMEOUT,
     CONF_MODE,
@@ -39,11 +38,8 @@ def apply_compiled_topology_to_config(
     if not updated.get(CONF_CONNECTED_ROOMS):
         updated[CONF_CONNECTED_ROOMS] = list(rules.get("connected_rooms", []))
 
-    if not rules.get("can_be_bounded", False) and (
-        rules.get("is_open_plan", False) or not updated.get(CONF_BOUNDARY_ENTITIES)
-    ):
+    if not updated.get(CONF_MODE) and not rules.get("can_be_bounded", False):
         updated[CONF_MODE] = str(Mode.OPEN)
-        updated[CONF_BOUNDARY_ENTITIES] = []
 
     if updated.get(CONF_INACTIVITY_TIMEOUT) is None and rules.get("recommended_inactivity_timeout"):
         updated[CONF_INACTIVITY_TIMEOUT] = int(rules["recommended_inactivity_timeout"])

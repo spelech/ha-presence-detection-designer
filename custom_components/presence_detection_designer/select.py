@@ -266,7 +266,7 @@ class RoomLightingModeSelect(PresenceDesignerEntityMixin, RestoreEntity, SelectE
     def extra_state_attributes(self) -> dict[str, Any]:
         """Expose helper booleans, source scope, and auto-reset window."""
         src = str(getattr(self.coordinator, "lighting_mode_source", "room"))
-        reset_sec = float(getattr(self.coordinator, "lighting_mode_auto_reset_sec", 1800.0))
+        reset_sec = float(getattr(self.coordinator, "lighting_mode_auto_reset_sec", 0.0))
         return {
             "auto_on_allowed": bool(getattr(self.coordinator, "auto_on_allowed", True)),
             "auto_off_allowed": bool(getattr(self.coordinator, "auto_off_allowed", True)),
@@ -337,9 +337,9 @@ async def async_setup_entry(hass: Any, entry: Any, async_add_entities: Any) -> N
         entities.append(RoomLightingModeSelect(coordinator, entry.entry_id))
 
     tracker = None
-    if not domain_data.get("_house_mode_select_registered"):
+    if not domain_data.get("_house_mode_select_owner"):
         tracker = get_house_perimeter_tracker(hass)
-        domain_data["_house_mode_select_registered"] = True
+        domain_data["_house_mode_select_owner"] = entry.entry_id
         entities.append(HouseOccupancyModeSelect(tracker))
         entities.append(HouseLightingModeSelect(tracker))
         entities.append(ExteriorLightingModeSelect(tracker))
@@ -348,19 +348,17 @@ async def async_setup_entry(hass: Any, entry: Any, async_add_entities: Any) -> N
     store = domain_data.get(DATA_STORE)
     get_fp = getattr(store, "get_floorplan", None) if store is not None else None
     floorplan = get_fp() if callable(get_fp) else getattr(store, "floorplan", None)
-    registered_floors: set[str] = domain_data.setdefault(
-        "_floor_lighting_selects_registered", set()
-    )
+    floor_owners: dict[str, str] = domain_data.setdefault("_floor_lighting_select_owners", {})
     if isinstance(floorplan, dict):
         for fl in floorplan.get("floors") or []:
             if not isinstance(fl, dict):
                 continue
             fl_id = str(fl.get("id") or "").strip().lower()
-            if not fl_id or fl_id in EXTERIOR_FLOOR_IDS or fl_id in registered_floors:
+            if not fl_id or fl_id in EXTERIOR_FLOOR_IDS or fl_id in floor_owners:
                 continue
             if tracker is None:
                 tracker = get_house_perimeter_tracker(hass)
-            registered_floors.add(fl_id)
+            floor_owners[fl_id] = entry.entry_id
             fl_name = str(fl.get("name") or fl_id.replace("_", " ").title())
             entities.append(FloorLightingModeSelect(tracker, fl_id, fl_name))
 
