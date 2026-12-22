@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.4](https://github.com/spelech/ha-presence-detection-designer/compare/v0.14.3...v0.14.4) (2026-12-22)
+
+
+### Bug Fixes
+
+* **mode:** stop silent lighting-mode auto-reset, topology mode overwrites, and orphaned group selects ([#78](https://github.com/spelech/ha-presence-detection-designer/issues/78)) ([541ca1f](https://github.com/spelech/ha-presence-detection-designer/commit/541ca1f75c2468044a459af90d9ae886afd89d62))
+
 ## [0.14.3](https://github.com/spelech/ha-presence-detection-designer/compare/v0.14.2...v0.14.3) (2026-12-21)
 
 
