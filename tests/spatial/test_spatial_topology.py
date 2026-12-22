@@ -283,9 +283,14 @@ def test_spatial_topology_compiler_and_apply():
         ],
     }
     updated_fe = apply_compiled_topology_to_config(fe_cfg, compiled)
-    assert updated_fe[CONF_MODE] == "open"
-    assert updated_fe[CONF_BOUNDARY_ENTITIES] == []
+    # Explicit user-configured mode & boundary entities are never silently overwritten on compile
+    assert updated_fe[CONF_MODE] == "bounded"
+    assert updated_fe[CONF_BOUNDARY_ENTITIES] == ["binary_sensor.front_door"]
     assert "Living Room" in updated_fe[CONF_CONNECTED_ROOMS]
+    # Unset mode still defaults to open when not sealable
+    fe_unset = dict(fe_cfg)
+    fe_unset.pop(CONF_MODE, None)
+    assert apply_compiled_topology_to_config(fe_unset, compiled)[CONF_MODE] == "open"
 
     lr_cfg = {
         CONF_ROOM_NAME: "Living Room",
@@ -355,7 +360,8 @@ async def test_floorplan_view_endpoints(mock_hass):
     status_compile, body_compile = _unpack(await view.post(req_compile))
     assert status_compile == 200
     assert len(body_compile["updated_rooms"]) == 1
-    assert coord.mode == Mode.OPEN
+    # Explicit user mode is preserved on compile_and_apply (never silently overwritten)
+    assert coord.mode == Mode.BOUNDED
     assert "Living Room" in coord.connected_rooms
 
     req_reset = MagicMock()
@@ -654,9 +660,9 @@ def test_compile_preserves_curated_room_settings_and_strips_keypad_pirs():
     assert "binary_sensor.keypad_motion" not in updated_fe[CONF_BAYESIAN_OBSERVATIONS]
     assert "binary_sensor.upper_level_keypad_motion" not in updated_fe[CONF_BAYESIAN_OBSERVATIONS]
     assert "binary_sensor.basement_stairs_top_motion" in updated_fe[CONF_TRIGGER_ENTITIES]
-    # Open-plan Front Entry still enforces Mode.OPEN
-    assert updated_fe[CONF_MODE] == str(Mode.OPEN)
-    assert updated_fe[CONF_BOUNDARY_ENTITIES] == []
+    # Explicit user mode is preserved on compile (never silently overwritten)
+    assert updated_fe[CONF_MODE] == str(Mode.BOUNDED)
+    assert updated_fe[CONF_BOUNDARY_ENTITIES] == ["binary_sensor.front_door"]
 
     # Garage never re-injects garage_keypad_motion
     garage_cfg = {
