@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/spelech/ha-presence-detection-designer/compare/v0.14.4...v0.15.0) (2026-12-23)
+
+
+### Features
+
+* **hmm:** gate sleep-role behavior behind Sleep Mode switch and schedule ([#80](https://github.com/spelech/ha-presence-detection-designer/issues/80)) ([12907e6](https://github.com/spelech/ha-presence-detection-designer/commit/12907e6ef70bc100638ae797807b2d5160765394))
+
 ## [0.14.4](https://github.com/spelech/ha-presence-detection-designer/compare/v0.14.3...v0.14.4) (2026-12-22)
 
 
