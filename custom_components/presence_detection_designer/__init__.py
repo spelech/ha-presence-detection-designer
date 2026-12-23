@@ -321,6 +321,15 @@ async def async_setup(hass: Any, config: dict[str, Any]) -> bool:
         enabled = bool(call.data.get("enabled", True))
         await async_set_house_guest_mode(hass, enabled)
 
+    async def handle_set_sleep_mode(call: Any) -> None:
+        """Enable or disable global Sleep Mode for sleep-role rooms."""
+        from .api.pdd_service_control import async_set_sleep_mode
+        from .store import async_get_store
+
+        enabled = bool(call.data.get("enabled", True))
+        store = await async_get_store(hass)
+        await async_set_sleep_mode(hass, store, enabled=enabled)
+
     async def handle_clear_manual_intent(call: Any) -> None:
         """Reset manual switch / Google Assistant override state back to 'auto' for one or all rooms."""
         entry_id, room_filter = (
@@ -469,6 +478,7 @@ async def async_setup(hass: Any, config: dict[str, Any]) -> bool:
         _register_service(hass, "verify_presence", handle_verify_presence)
         _register_service(hass, "force_refresh", handle_force_refresh)
         _register_service(hass, "set_guest_mode", handle_set_guest_mode)
+        _register_service(hass, "set_sleep_mode", handle_set_sleep_mode)
         _register_service(hass, "clear_manual_intent", handle_clear_manual_intent)
         _register_service(hass, "set_house_occupant_count", handle_set_house_occupant_count)
         _register_service(hass, "reset_vacancy", handle_reset_vacancy)

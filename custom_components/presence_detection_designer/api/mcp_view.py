@@ -19,6 +19,7 @@ from .pdd_service_control import (
     async_room_action,
     async_set_guest_mode,
     async_set_proxy_calibration,
+    async_set_sleep_mode,
     async_update_global_settings,
 )
 from .pdd_service_read import (
@@ -115,6 +116,10 @@ async def async_dispatch_mcp_tool(
             if "enabled" not in args:
                 raise ValueError("enabled (boolean) is required")
             result = await async_set_guest_mode(hass, store, enabled=bool(args["enabled"]))
+        elif tool_name == "pdd_set_sleep_mode":
+            if "enabled" not in args:
+                raise ValueError("enabled (boolean) is required")
+            result = await async_set_sleep_mode(hass, store, enabled=bool(args["enabled"]))
         elif tool_name == "pdd_room_action":
             result = await async_room_action(
                 hass,

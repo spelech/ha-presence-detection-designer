@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, replace
+from datetime import datetime, tzinfo
 from enum import StrEnum
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 class RoomRole(StrEnum):
@@ -204,3 +208,81 @@ def resolve_room_role_profile(
 def serialize_room_role_profiles() -> dict[str, dict[str, Any]]:
     """Return all canonical RoomRoleProfile definitions for API and UI consumption."""
     return {role.value: prof.to_dict() for role, prof in ROOM_ROLE_PROFILES.items()}
+
+
+def normalize_hhmm(raw: Any, default: str) -> str:
+    """Normalize a time string into 24-hour 'HH:MM' format, falling back to `default`."""
+    text = str(raw or "").strip()
+    parts = text.split(":")
+    if len(parts) >= 2:
+        try:
+            hour = int(parts[0])
+            minute = int(parts[1])
+            if 0 <= hour <= 23 and 0 <= minute <= 59:
+                return f"{hour:02d}:{minute:02d}"
+        except (TypeError, ValueError):
+            pass
+    return default
+
+
+def _parse_hhmm_minutes(hhmm: str, default: str) -> int:
+    norm = normalize_hhmm(hhmm, default)
+    h, m = norm.split(":")
+    return int(h) * 60 + int(m)
+
+
+def resolve_hass_timezone(hass: Any | None) -> tzinfo | None:
+    """Resolve Home Assistant's configured local timezone, if available."""
+    tz_name = getattr(getattr(hass, "config", None), "time_zone", None) if hass else None
+    if isinstance(tz_name, str) and tz_name.strip():
+        try:
+            return ZoneInfo(tz_name.strip())
+        except ZoneInfoNotFoundError:
+            return None
+    return None
+
+
+def is_in_sleep_schedule(
+    now_ts: float,
+    start_hhmm: str,
+    end_hhmm: str,
+    tz: tzinfo | None = None,
+) -> bool:
+    """Return True when `now_ts` falls inside the [start, end) local time window."""
+    start_min = _parse_hhmm_minutes(start_hhmm, "22:00")
+    end_min = _parse_hhmm_minutes(end_hhmm, "07:00")
+    if start_min == end_min:
+        return False
+    dt = (
+        datetime.fromtimestamp(float(now_ts), tz=tz)
+        if tz is not None
+        else datetime.fromtimestamp(float(now_ts)).astimezone()
+    )
+    cur_min = dt.hour * 60 + dt.minute
+    if start_min < end_min:
+        return start_min <= cur_min < end_min
+    return cur_min >= start_min or cur_min < end_min
+
+
+def is_sleep_mode_active(
+    global_settings: Mapping[str, Any] | None,
+    *,
+    now_ts: float | None = None,
+    tz: tzinfo | None = None,
+    hass: Any | None = None,
+) -> bool:
+    """Return True when Sleep Mode is manually enabled or within the active sleep schedule."""
+    if not isinstance(global_settings, Mapping):
+        return False
+    if bool(global_settings.get("sleep_mode_enabled", False)):
+        return True
+    if not bool(global_settings.get("sleep_schedule_enabled", False)):
+        return False
+    ts = float(now_ts if now_ts is not None else time.time())
+    eff_tz = tz if tz is not None else resolve_hass_timezone(hass)
+    return is_in_sleep_schedule(
+        ts,
+        str(global_settings.get("sleep_schedule_start") or "22:00"),
+        str(global_settings.get("sleep_schedule_end") or "07:00"),
+        tz=eff_tz,
+    )

@@ -31,6 +31,7 @@ from .hmm_topology import (
     extract_ekf_room_probs,
 )
 from .room_roles import (
+    ROOM_ROLE_PROFILES,
     CameraCoverageScope,
     PIREntryPolicy,
     RoomRole,
@@ -261,6 +262,13 @@ class HouseHMMEngine:
                 return False
         return True
 
+    def _effective_profile(self, room: str, sleep_mode_enabled: bool) -> RoomRoleProfile:
+        """Return the active RoomRoleProfile for `room`, gating SLEEP behind `sleep_mode_enabled`."""
+        profile = self.topology.room_role_profiles[room]
+        if profile.role == RoomRole.SLEEP and not sleep_mode_enabled:
+            return ROOM_ROLE_PROFILES[RoomRole.STANDARD]
+        return profile
+
     def step(
         self,
         *,
@@ -268,6 +276,7 @@ class HouseHMMEngine:
         state_getter: Callable[[str], str | None],
         ekf_tracks: dict[str, dict[str, Any]] | None = None,
         guest_mode_enabled: bool = False,
+        sleep_mode_enabled: bool = False,
         cam_rejected_rooms: set[str] | None = None,
         auto_latched_entities: dict[str, set[str]] | None = None,
         light_change_ts_by_room: dict[str, float] | None = None,
@@ -489,7 +498,7 @@ class HouseHMMEngine:
         multi_pir_corrob_room: dict[str, bool] = {r: False for r in rooms}
         for r in rooms:
             p_ekf_r, _ = ekf_probs[r]
-            profile = topo.room_role_profiles[r]
+            profile = self._effective_profile(r, sleep_mode_enabled)
             is_open_plan = topo.is_open_plan[r]
             open_group = topo.open_plan_groups[r]
             open_group_pet = is_open_plan and self._is_open_plan_group_pet_active(
@@ -668,7 +677,7 @@ class HouseHMMEngine:
             cur_l = self.log_odds[r]
             p_ekf_r, ekf_conf = ekf_probs[r]
             sust = sustained_room[r]
-            profile = topo.room_role_profiles[r]
+            profile = self._effective_profile(r, sleep_mode_enabled)
 
             h = base_hazard * (
                 transit_mult if profile.role == RoomRole.TRANSIT else profile.hazard_mult
@@ -765,7 +774,7 @@ class HouseHMMEngine:
                 and not dead_end_hold
                 and not light_off_settling
             ):
-                if not self.entry_confirmed[r]:
+                if not self.entry_confirmed[r] and profile.role != RoomRole.SLEEP:
                     neg_mult = 1.0
                 elif profile.quiet_hazard_mult < profile.hazard_mult and not quiet_role_hold:
                     neg_mult = 0.50
@@ -819,7 +828,11 @@ class HouseHMMEngine:
                     )
                     for nb in topo.connected_rooms[r]
                 )
-                if (self._is_camera_clear(r, states) and not light_off_settling) or nb_primary:
+                if (
+                    self._is_camera_clear(r, states)
+                    and not light_off_settling
+                    and profile.role != RoomRole.SLEEP
+                ) or nb_primary:
                     cur_l -= 0.45 * dt
 
             if ekf_init:

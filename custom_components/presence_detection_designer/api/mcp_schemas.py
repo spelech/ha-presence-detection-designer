@@ -104,7 +104,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "pdd_update_global_settings",
-        "description": "Update and persist PDD global_settings (resident_persons, resident_profiles, auto_guest_mode_enabled, guest_mode_enabled, ble_trackers, etc.).",
+        "description": "Update and persist PDD global_settings (resident_persons, resident_profiles, auto_guest_mode_enabled, guest_mode_enabled, sleep_mode_enabled, sleep_schedule_enabled, sleep_schedule_start, sleep_schedule_end, ble_trackers, etc.).",
         "inputSchema": {
             "type": "object",
             "required": ["updates"],
@@ -119,6 +119,17 @@ MCP_TOOLS: list[dict[str, Any]] = [
     {
         "name": "pdd_set_guest_mode",
         "description": "Enable or disable manual Guest Mode across PDDStore and HousePerimeterTracker.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["enabled"],
+            "properties": {
+                "enabled": {"type": "boolean"},
+            },
+        },
+    },
+    {
+        "name": "pdd_set_sleep_mode",
+        "description": "Enable or disable manual Sleep Mode in PDDStore (activates sleep-role behavior on bedrooms).",
         "inputSchema": {
             "type": "object",
             "required": ["enabled"],
