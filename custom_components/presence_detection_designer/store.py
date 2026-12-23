@@ -498,6 +498,8 @@ class PDDStore:
             "designer_ui_enabled",
             "negative_space_enabled",
             "guest_mode_enabled",
+            "sleep_mode_enabled",
+            "sleep_schedule_enabled",
             "auto_guest_mode_enabled",
             "ble_decider_enabled",
             "ekf_floor_stability_v2",
@@ -515,6 +517,21 @@ class PDDStore:
         if "light_change_settle_sec" in updates and updates["light_change_settle_sec"] is not None:
             gs["light_change_settle_sec"] = max(
                 1.0, min(60.0, float(updates["light_change_settle_sec"]))
+            )
+
+        if "sleep_schedule_start" in updates and updates["sleep_schedule_start"] is not None:
+            from .engine.room_roles import normalize_hhmm
+
+            gs["sleep_schedule_start"] = normalize_hhmm(
+                updates["sleep_schedule_start"],
+                str(gs.get("sleep_schedule_start") or "22:00"),
+            )
+        if "sleep_schedule_end" in updates and updates["sleep_schedule_end"] is not None:
+            from .engine.room_roles import normalize_hhmm
+
+            gs["sleep_schedule_end"] = normalize_hhmm(
+                updates["sleep_schedule_end"],
+                str(gs.get("sleep_schedule_end") or "07:00"),
             )
 
         raw_mode = updates.get("house_occupancy_mode")

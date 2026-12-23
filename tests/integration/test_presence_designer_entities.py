@@ -175,7 +175,7 @@ async def test_component_lifecycle_and_services(mock_hass, sample_config):
     await async_setup_button(mock_hass, mock_entry, lambda ents: added_entities.extend(ents))
     await async_setup_switch(mock_hass, mock_entry, lambda ents: added_entities.extend(ents))
     await async_setup_select(mock_hass, mock_entry, lambda ents: added_entities.extend(ents))
-    assert len(added_entities) == 10
+    assert len(added_entities) == 11
 
     # Button press
     btn = [e for e in added_entities if isinstance(e, VerifyPresenceButton)][0]

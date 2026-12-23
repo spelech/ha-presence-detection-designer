@@ -139,8 +139,11 @@ def evaluate_coordinator_hmm(coord: Any, *, now_ts: float | None = None) -> Any:
     store = domain_data.get(DATA_STORE)
     fp = store.get_floorplan()
     gs = store.global_settings if isinstance(getattr(store, "global_settings", None), dict) else {}
+    from ..engine.room_roles import is_sleep_mode_active
+
     guest_mode_enabled = bool(gs.get("guest_mode_enabled", False))
     ts = float(now_ts if now_ts is not None else time.time())
+    sleep_mode_enabled = is_sleep_mode_active(gs, now_ts=ts, hass=coord.hass)
 
     coordinators_by_room, room_configs = _collect_room_configs(store, domain_data, coord)
     cam_rejected_rooms: set[str] = {
@@ -247,6 +250,7 @@ def evaluate_coordinator_hmm(coord: Any, *, now_ts: float | None = None) -> Any:
         state_getter=_state_str,
         ekf_tracks=ekf_tracks,
         guest_mode_enabled=guest_mode_enabled,
+        sleep_mode_enabled=sleep_mode_enabled,
         cam_rejected_rooms=cam_rejected_rooms,
         auto_latched_entities=auto_latched_entities,
         light_change_ts_by_room=light_change_ts_by_room if light_filter_enabled else None,

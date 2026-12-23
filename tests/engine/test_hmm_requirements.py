@@ -24,6 +24,7 @@ def _step_seconds(
     *,
     ekf_tracks: dict[str, dict[str, Any]] | None = None,
     auto_latched_entities: dict[str, set[str]] | None = None,
+    sleep_mode_enabled: bool = False,
 ) -> tuple[float, dict[str, Any]]:
     ts = start_ts
     snaps: dict[str, Any] = {}
@@ -34,6 +35,7 @@ def _step_seconds(
             state_getter=lambda eid: states.get(eid, "off"),
             ekf_tracks=ekf_tracks,
             auto_latched_entities=auto_latched_entities,
+            sleep_mode_enabled=sleep_mode_enabled,
         )
     return ts, snaps
 
@@ -585,12 +587,109 @@ def test_hmm12_sleep_quiet_hold_persists_when_unrelated_camera_active() -> None:
     engine = HouseHMMEngine(topology=topo)
 
     states = {"binary_sensor.master_bed_person_occupancy": "on"}
-    ts, snaps = _step_seconds(engine, states, 17000.0, 5)
+    ts, snaps = _step_seconds(engine, states, 17000.0, 5, sleep_mode_enabled=True)
     assert snaps["Master Bedroom"].is_occupied is True
 
     # Person A under covers; Person B walks into Family Room downstairs
     states["binary_sensor.master_bed_person_occupancy"] = "off"
     states["binary_sensor.family_room_couch_person_occupancy"] = "on"
-    ts, snaps = _step_seconds(engine, states, ts, 45)
+    ts, snaps = _step_seconds(engine, states, ts, 45, sleep_mode_enabled=True)
     assert snaps["Master Bedroom"].is_occupied is True
     assert "quiet_role_hold" in snaps["Master Bedroom"].active_drivers
+
+
+@pytest.mark.requirement("HMM-13", category="HMM", req_type="PositiveFeature")
+def test_hmm13_sleep_room_acts_standard_when_sleep_mode_off_and_holds_when_on() -> None:
+    """HMM-13: Sleep-role rooms behave as standard rooms during the day (sleep_mode_enabled=False)
+    and tolerate unconfirmed single-PIR entries under blankets/darkness when sleep_mode_enabled=True.
+    """
+    fp = load_golden_floorplan()
+    cfgs = {r["room_name"]: dict(r) for r in HOUSE_ROOM_CONFIGS}
+    topo = HouseTopologyModel(fp, cfgs)
+
+    # 1) Daytime (sleep_mode_enabled=False): single unconfirmed PIR clears in ~25-35s like STANDARD
+    day_engine = HouseHMMEngine(topology=topo)
+    states_day = {"binary_sensor.master_bedroom_motion_occupancy": "on"}
+    ts, snaps = _step_seconds(day_engine, states_day, 18000.0, 3, sleep_mode_enabled=False)
+    assert snaps["Master Bedroom"].is_occupied is True
+    states_day["binary_sensor.master_bedroom_motion_occupancy"] = "off"
+    ts, snaps = _step_seconds(day_engine, states_day, ts, 35, sleep_mode_enabled=False)
+    assert snaps["Master Bedroom"].is_occupied is False
+
+    # 2) Night / Sleep Mode (sleep_mode_enabled=True): single PIR holds via SLEEP quiet decay
+    night_engine = HouseHMMEngine(topology=topo)
+    states_night = {"binary_sensor.master_bedroom_motion_occupancy": "on"}
+    ts2, snaps2 = _step_seconds(night_engine, states_night, 19000.0, 3, sleep_mode_enabled=True)
+    assert snaps2["Master Bedroom"].is_occupied is True
+    states_night["binary_sensor.master_bedroom_motion_occupancy"] = "off"
+    ts2, snaps2 = _step_seconds(night_engine, states_night, ts2, 45, sleep_mode_enabled=True)
+    assert snaps2["Master Bedroom"].is_occupied is True
+    assert "quiet_role_hold" in snaps2["Master Bedroom"].active_drivers
+
+
+@pytest.mark.requirement("HMM-13", category="HMM", req_type="PositiveFeature")
+def test_hmm13_sleep_schedule_and_switch_gating() -> None:
+    """HMM-13: Sleep schedule window (including overnight wrap) and HouseSleepModeSwitch gating."""
+    from datetime import datetime
+    from unittest.mock import AsyncMock, MagicMock
+    from zoneinfo import ZoneInfo
+
+    from custom_components.presence_detection_designer.api.pdd_service_control import (
+        async_set_sleep_mode,
+    )
+    from custom_components.presence_detection_designer.const import DATA_STORE, DOMAIN
+    from custom_components.presence_detection_designer.engine.room_roles import (
+        is_in_sleep_schedule,
+        is_sleep_mode_active,
+        normalize_hhmm,
+    )
+    from custom_components.presence_detection_designer.switch import HouseSleepModeSwitch
+
+    tz = ZoneInfo("America/Chicago")
+    assert normalize_hhmm("7:5", "07:00") == "07:05"
+    assert normalize_hhmm("invalid", "22:00") == "22:00"
+
+    t_2300 = datetime(2026, 12, 22, 23, 0, tzinfo=tz).timestamp()
+    t_0630 = datetime(2026, 12, 23, 6, 30, tzinfo=tz).timestamp()
+    t_1400 = datetime(2026, 12, 23, 14, 0, tzinfo=tz).timestamp()
+
+    assert is_in_sleep_schedule(t_2300, "22:00", "07:00", tz=tz) is True
+    assert is_in_sleep_schedule(t_0630, "22:00", "07:00", tz=tz) is True
+    assert is_in_sleep_schedule(t_1400, "22:00", "07:00", tz=tz) is False
+    assert is_in_sleep_schedule(t_2300, "22:00", "22:00", tz=tz) is False
+
+    # Disabled by default during daytime
+    gs = {
+        "sleep_mode_enabled": False,
+        "sleep_schedule_enabled": True,
+        "sleep_schedule_start": "22:00",
+        "sleep_schedule_end": "07:00",
+    }
+    assert is_sleep_mode_active(gs, now_ts=t_1400, tz=tz) is False
+    assert is_sleep_mode_active(gs, now_ts=t_2300, tz=tz) is True
+
+    # Manual override activates during the day
+    gs["sleep_mode_enabled"] = True
+    assert is_sleep_mode_active(gs, now_ts=t_1400, tz=tz) is True
+
+    # Switch + service control wiring
+    import asyncio
+
+    store = MagicMock()
+    store.async_update_global_settings = AsyncMock(
+        side_effect=lambda upd: {**gs, **upd}
+    )
+    tracker = MagicMock()
+    tracker.hass = MagicMock()
+    tracker.hass.config = MagicMock(time_zone="America/Chicago")
+    tracker.hass.data = {DOMAIN: {DATA_STORE: store}}
+    tracker._global_settings = MagicMock(return_value=gs)
+
+    sw = HouseSleepModeSwitch(tracker)
+    assert sw.is_on is True
+    assert sw.unique_id.endswith("house_sleep_mode")
+
+    res = asyncio.run(async_set_sleep_mode(tracker.hass, store, enabled=False))
+    assert res["status"] == "ok"
+    assert res["sleep_mode_enabled"] is False
+    store.async_update_global_settings.assert_awaited_once_with({"sleep_mode_enabled": False})

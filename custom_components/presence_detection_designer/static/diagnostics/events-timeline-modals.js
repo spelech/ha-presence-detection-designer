@@ -193,6 +193,10 @@ export function bindTimelineAndModalEvents(panel, root) {
       notify_verbosity: root.querySelector("#gl-notify-verbosity")?.value || "compact",
       negative_space_enabled: Boolean(root.querySelector("#gl-neg-space-enabled")?.checked),
       guest_mode_enabled: Boolean(root.querySelector("#gl-guest-mode-enabled")?.checked),
+      sleep_mode_enabled: Boolean(root.querySelector("#gl-sleep-mode-enabled")?.checked),
+      sleep_schedule_enabled: Boolean(root.querySelector("#gl-sleep-schedule-enabled")?.checked),
+      sleep_schedule_start: root.querySelector("#gl-sleep-schedule-start")?.value || "22:00",
+      sleep_schedule_end: root.querySelector("#gl-sleep-schedule-end")?.value || "07:00",
       ble_decider_enabled: Boolean(root.querySelector("#gl-ble-decider-enabled")?.checked),
       pir_validation_enabled: Boolean(root.querySelector("#gl-pir-validation-enabled")?.checked !== false),
       pir_candidate_window: Math.max(

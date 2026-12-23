@@ -109,6 +109,84 @@ class HouseGuestModeSwitch(HouseTrackerEntityMixin, SwitchEntity):
         self._handle_tracker_update()
 
 
+class HouseSleepModeSwitch(HouseTrackerEntityMixin, SwitchEntity):
+    """House-wide switch to enable or disable Sleep Mode for sleep-role rooms."""
+
+    def __init__(self, tracker: Any) -> None:
+        self._init_house_entity(tracker, "house_sleep_mode", "House Sleep Mode")
+        self._attr_icon = "mdi:sleep"
+
+    @property
+    def icon(self) -> str:
+        """Return icon."""
+        return self._attr_icon
+
+    @property
+    def is_on(self) -> bool:
+        """Return True when manual Sleep Mode is enabled."""
+        gs = (
+            self.tracker._global_settings()
+            if callable(getattr(self.tracker, "_global_settings", None))
+            else {}
+        )
+        return bool(gs.get("sleep_mode_enabled", False))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return effective and scheduled sleep mode state."""
+        from .engine.room_roles import (
+            is_in_sleep_schedule,
+            is_sleep_mode_active,
+            resolve_hass_timezone,
+        )
+
+        hass = getattr(self, "hass", None) or getattr(self.tracker, "hass", None)
+        gs = (
+            self.tracker._global_settings()
+            if callable(getattr(self.tracker, "_global_settings", None))
+            else {}
+        )
+        sched_enabled = bool(gs.get("sleep_schedule_enabled", False))
+        sched_start = str(gs.get("sleep_schedule_start") or "22:00")
+        sched_end = str(gs.get("sleep_schedule_end") or "07:00")
+        scheduled_active = (
+            is_in_sleep_schedule(
+                __import__("time").time(),
+                sched_start,
+                sched_end,
+                tz=resolve_hass_timezone(hass),
+            )
+            if sched_enabled
+            else False
+        )
+        return {
+            "effective_sleep_mode": is_sleep_mode_active(gs, hass=hass),
+            "scheduled_sleep_active": scheduled_active,
+            "sleep_schedule_enabled": sched_enabled,
+            "sleep_schedule_start": sched_start,
+            "sleep_schedule_end": sched_end,
+        }
+
+    async def _async_set_sleep(self, enabled: bool) -> None:
+        from .api.pdd_service_control import async_set_sleep_mode
+        from .const import DATA_STORE
+
+        hass = getattr(self, "hass", None) or getattr(self.tracker, "hass", None)
+        domain_data = (getattr(hass, "data", None) or {}).get(DOMAIN, {}) if hass else {}
+        store = domain_data.get(DATA_STORE) if isinstance(domain_data, dict) else None
+        if hass is not None and store is not None:
+            await async_set_sleep_mode(hass, store, enabled=enabled)
+        self._handle_tracker_update()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Enable Sleep Mode."""
+        await self._async_set_sleep(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Disable Sleep Mode."""
+        await self._async_set_sleep(False)
+
+
 async def async_setup_entry(hass: Any, entry: Any, async_add_entities: Any) -> None:
     """Set up the switch platform."""
     from .spatial.house_perimeter import get_house_perimeter_tracker
@@ -119,4 +197,8 @@ async def async_setup_entry(hass: Any, entry: Any, async_add_entities: Any) -> N
         tracker = get_house_perimeter_tracker(hass)
         entities.append(HouseGuestModeSwitch(tracker))
         hass.data[DOMAIN]["_house_guest_switch_registered"] = True
+    if not hass.data[DOMAIN].get("_house_sleep_switch_registered"):
+        tracker = get_house_perimeter_tracker(hass)
+        entities.append(HouseSleepModeSwitch(tracker))
+        hass.data[DOMAIN]["_house_sleep_switch_registered"] = True
     async_add_entities(entities)

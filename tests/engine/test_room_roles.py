@@ -27,6 +27,7 @@ def _step_seconds(
     count: int,
     *,
     ekf_tracks: dict[str, Any] | None = None,
+    sleep_mode_enabled: bool = False,
 ) -> tuple[float, dict[str, Any]]:
     ts = start_ts
     snaps: dict[str, Any] = {}
@@ -36,6 +37,7 @@ def _step_seconds(
             now_ts=ts,
             state_getter=lambda eid: states.get(eid, "off"),
             ekf_tracks=ekf_tracks,
+            sleep_mode_enabled=sleep_mode_enabled,
         )
     return ts, snaps
 
@@ -328,27 +330,27 @@ def test_sleep_role_holds_under_covers_retriggers_on_pir_and_releases_on_other_c
         "binary_sensor.bedroom_one_motion_occupancy": "on",
         "binary_sensor.hallway_one_person_occupancy": "off",
     }
-    ts, snaps = _step_seconds(engine, states, 3000.0, 5)
+    ts, snaps = _step_seconds(engine, states, 3000.0, 5, sleep_mode_enabled=True)
     assert snaps["Bedroom One"].is_occupied is True
     assert snaps["Bedroom One"].room_role == "sleep"
 
     # Climb under covers: camera loses person detection, PIR goes clear -> holds occupied past 25s
     states["binary_sensor.bedroom_one_bed_person_occupancy"] = "off"
     states["binary_sensor.bedroom_one_motion_occupancy"] = "off"
-    ts, snaps = _step_seconds(engine, states, ts, 25)
+    ts, snaps = _step_seconds(engine, states, ts, 25, sleep_mode_enabled=True)
     assert snaps["Bedroom One"].is_occupied is True
     assert "quiet_role_hold" in snaps["Bedroom One"].active_drivers
 
     # Roll over in bed: PIR fires alone while camera stays clear -> reinforces and keeps occupied
     states["binary_sensor.bedroom_one_motion_occupancy"] = "on"
-    ts, snaps = _step_seconds(engine, states, ts, 3)
+    ts, snaps = _step_seconds(engine, states, ts, 3, sleep_mode_enabled=True)
     assert snaps["Bedroom One"].is_occupied is True
     assert snaps["Bedroom One"].probability >= 0.80
 
     # Walk out into Hallway One camera -> quiet_role_hold releases and Bedroom One clears
     states["binary_sensor.bedroom_one_motion_occupancy"] = "off"
     states["binary_sensor.hallway_one_person_occupancy"] = "on"
-    ts, snaps = _step_seconds(engine, states, ts, 25)
+    ts, snaps = _step_seconds(engine, states, ts, 25, sleep_mode_enabled=True)
     assert "quiet_role_hold" not in snaps["Bedroom One"].active_drivers
     assert snaps["Bedroom One"].is_occupied is False
 

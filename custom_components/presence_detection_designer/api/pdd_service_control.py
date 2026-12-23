@@ -42,6 +42,30 @@ async def async_set_guest_mode(
     }
 
 
+async def async_set_sleep_mode(
+    hass: Any,
+    store: Any,
+    *,
+    enabled: bool,
+) -> dict[str, Any]:
+    """Toggle manual Sleep Mode in PDDStore and notify the house tracker."""
+    from ..engine.room_roles import is_sleep_mode_active
+
+    flag = bool(enabled)
+    updated = await store.async_update_global_settings({"sleep_mode_enabled": flag})
+    tracker = get_house_perimeter_tracker(hass)
+    if tracker is not None and callable(getattr(tracker, "_notify", None)):
+        tracker._notify()
+    return {
+        "status": "ok",
+        "sleep_mode_enabled": flag,
+        "effective_sleep_mode": is_sleep_mode_active(updated, hass=hass),
+        "sleep_schedule_enabled": bool(updated.get("sleep_schedule_enabled", False)),
+        "sleep_schedule_start": str(updated.get("sleep_schedule_start") or "22:00"),
+        "sleep_schedule_end": str(updated.get("sleep_schedule_end") or "07:00"),
+    }
+
+
 async def async_room_action(
     hass: Any,
     store: Any,

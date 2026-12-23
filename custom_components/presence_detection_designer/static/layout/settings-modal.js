@@ -130,6 +130,41 @@ export function renderSettingsModal(panel) {
         </div>
 
         <div class="settings-item">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px;">
+            <span class="setting-label" style="font-weight:600;display:inline-flex;align-items:center;gap:6px;">
+              🌙 Sleep Mode &amp; Schedule
+              <span class="pdd-hint-badge" data-tip="When OFF, sleep-role bedrooms behave as normal rooms. When ON or inside the scheduled window, sleep-role decay and blanket/darkness tolerance apply.">i</span>
+            </span>
+            <input type="checkbox" id="gl-sleep-mode-enabled" title="Manually enable Sleep Mode for sleep-role rooms" ${
+              panel._globalDraft?.sleep_mode_enabled ? "checked" : ""
+            } />
+          </div>
+          <div style="font-size:12px;color:var(--ha-muted);line-height:1.4;margin-bottom:8px;">
+            Sleep-role rooms behave as normal rooms during the day and only activate sleep mode when toggled on or during the scheduled window below.
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px;">
+            <span style="font-size:12px;color:var(--ha-muted);">Enable Scheduled Sleep Window</span>
+            <input type="checkbox" id="gl-sleep-schedule-enabled" ${
+              panel._globalDraft?.sleep_schedule_enabled ? "checked" : ""
+            } />
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label style="font-size:12px;color:var(--ha-muted);display:inline-flex;align-items:center;gap:6px;">
+              Start
+              <input type="time" class="input" id="gl-sleep-schedule-start" style="width:120px;" value="${panel._escape(
+                panel._globalDraft?.sleep_schedule_start || "22:00"
+              )}" />
+            </label>
+            <label style="font-size:12px;color:var(--ha-muted);display:inline-flex;align-items:center;gap:6px;">
+              End
+              <input type="time" class="input" id="gl-sleep-schedule-end" style="width:120px;" value="${panel._escape(
+                panel._globalDraft?.sleep_schedule_end || "07:00"
+              )}" />
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-item">
           <div class="setting-label" style="font-weight:600;margin-bottom:6px;">Household BLE Area Trackers</div>
           <input type="text" class="input" id="gl-ble" value="${panel._escape(
             (panel._globalDraft?.ble_trackers || []).join(", ")

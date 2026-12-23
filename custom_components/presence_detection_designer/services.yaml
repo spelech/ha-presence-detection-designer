@@ -128,6 +128,18 @@ set_guest_mode:
       selector:
         boolean:
 
+set_sleep_mode:
+  name: Set Sleep Mode
+  description: Enable or disable global Sleep Mode (activates sleep-room decay, blanket/darkness tolerance, and EKF sleep hold on rooms with the sleep role).
+  fields:
+    enabled:
+      name: Sleep Mode Enabled
+      description: True to enable Sleep Mode, False to restore normal daytime room behavior (unless within a configured sleep schedule).
+      required: true
+      default: true
+      selector:
+        boolean:
+
 clear_manual_intent:
   name: Clear manual / voice override intent
   description: Reset a room's manual wall switch or Google Assistant override state ('manual_off_suppressed' / 'manual_on') back to 'auto'.
