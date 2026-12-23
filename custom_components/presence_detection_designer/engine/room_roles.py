@@ -253,9 +253,11 @@ def is_in_sleep_schedule(
     end_min = _parse_hhmm_minutes(end_hhmm, "07:00")
     if start_min == end_min:
         return False
-    dt = datetime.fromtimestamp(float(now_ts), tz=tz) if tz is not None else datetime.fromtimestamp(
-        float(now_ts)
-    ).astimezone()
+    dt = (
+        datetime.fromtimestamp(float(now_ts), tz=tz)
+        if tz is not None
+        else datetime.fromtimestamp(float(now_ts)).astimezone()
+    )
     cur_min = dt.hour * 60 + dt.minute
     if start_min < end_min:
         return start_min <= cur_min < end_min

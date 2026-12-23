@@ -676,9 +676,7 @@ def test_hmm13_sleep_schedule_and_switch_gating() -> None:
     import asyncio
 
     store = MagicMock()
-    store.async_update_global_settings = AsyncMock(
-        side_effect=lambda upd: {**gs, **upd}
-    )
+    store.async_update_global_settings = AsyncMock(side_effect=lambda upd: {**gs, **upd})
     tracker = MagicMock()
     tracker.hass = MagicMock()
     tracker.hass.config = MagicMock(time_zone="America/Chicago")
